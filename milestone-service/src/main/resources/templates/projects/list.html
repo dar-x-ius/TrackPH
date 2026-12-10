@@ -78,8 +78,30 @@
         #projects-table th, #projects-table td { padding: 0.6rem 0.75rem; }
         #projects-table .agency-sub { display: block; font-size: 0.85rem; color: var(--text-muted); font-weight: 400; }
         #projects-table .view-link { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0; }
-        /* Safety net for an unusually long project name — scrolls instead of pushing the action column off-screen. */
-        .card-table { overflow-x: auto; }
+        /* overflow: clip, not hidden or auto. Both of those turn the card into a scroll container,
+           and a sticky header inside one sticks to the card instead of the page, so it never stays
+           in view. A very long name wraps instead of pushing the action column off-screen. */
+        .projects-split .card-table { overflow: clip; }
+        #projects-table thead th { position: sticky; top: 0; z-index: 2; }
+        #projects-table .project-link { overflow-wrap: anywhere; }
+        .map-card { position: sticky; top: 1rem; }
+        .map-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.4rem; margin-bottom: 0.75rem; }
+        .map-head .map-toggle { margin-bottom: 0; }
+        .map-view { display: flex; gap: 0.4rem; }
+        .map-view .btn, #show-map-btn { min-height: 2rem; }
+        #show-map-btn[hidden] { display: none; } /* .btn's display: inline-flex beats the hidden attribute otherwise */
+        .list-note-row { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1rem; }
+        .list-note-row p { margin: 0; }
+        /* Map view modes, set by setMapView(): hidden gives the table the full width, large gives the map most of it. */
+        .projects-split[data-map="hidden"] { grid-template-columns: minmax(0, 1fr); }
+        .projects-split[data-map="hidden"] .map-card { display: none; }
+        .projects-split[data-map="large"] #projects-map { height: calc(100vh - 220px); min-height: 420px; }
+        @media (min-width: 1101px) {
+            .projects-split[data-map="large"] { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+            .projects-split[data-map="large"] #projects-table .col-timeline,
+            .projects-split[data-map="large"] #projects-table .col-milestones,
+            .projects-split[data-map="large"] #projects-table .col-budget { display: none; }
+        }
         /* Below ~480px even the 5-column table doesn't fit; drop Timeline and Milestones (both
            visible on the project's own detail page) so Name/Status/Action — the action button
            above all — stay reachable without relying on a horizontal scroll a plain swipe/wheel
@@ -89,7 +111,10 @@
         }
     </style>
 
-    <p class="text-sm text-muted">* counted automatically, awaiting human check</p>
+    <div class="list-note-row">
+        <p class="text-sm text-muted">* counted automatically, awaiting human check</p>
+        <button type="button" id="show-map-btn" class="btn btn-secondary btn-sm" hidden onclick="setMapView('normal')">Show map</button>
+    </div>
 
     <div class="projects-split">
         <div class="card card-table">
@@ -110,11 +135,17 @@
             </table>
         </div>
 
-        <div class="card">
+        <div class="card map-card">
+            <div class="map-head">
             <div class="map-toggle" role="group" aria-label="Heat map metric">
                 <button type="button" class="btn btn-secondary btn-sm" data-metric="density" aria-pressed="true" onclick="setHeatMetric('density')">Density</button>
                 <button type="button" class="btn btn-secondary btn-sm" data-metric="budget" aria-pressed="false" onclick="setHeatMetric('budget')">Budget</button>
                 <button type="button" class="btn btn-secondary btn-sm" data-metric="delays" aria-pressed="false" onclick="setHeatMetric('delays')">Delays</button>
+            </div>
+            <div class="map-view" role="group" aria-label="Map size">
+                <button type="button" id="map-size-btn" class="btn btn-secondary btn-sm" aria-pressed="false" onclick="setMapView(this.getAttribute('aria-pressed') === 'true' ? 'normal' : 'large')">Enlarge map</button>
+                <button type="button" id="hide-map-btn" class="btn btn-secondary btn-sm" onclick="setMapView('hidden')">Hide map</button>
+            </div>
             </div>
             <div id="lens-help" class="map-legend">Where projects are concentrated.</div>
             <div id="budget-legend" class="map-legend" hidden></div>
@@ -182,13 +213,39 @@
 
                 renderProjects(projects);
                 makeSortable(document.getElementById('projects-table'), () => projects, renderProjects);
-                initMap();
+                dataLoaded = true;
+                if (document.querySelector('.projects-split').dataset.map !== 'hidden') initMap();
             });
 
         // --- Map / heat map ---
-        let map, heatLayer, markers = {}, currentMetric = 'density';
+        let map, heatLayer, markers = {}, currentMetric = 'density', dataLoaded = false, mapStarted = false;
+
+        function setMapView(mode) {
+            const wasHidden = document.querySelector('.projects-split').dataset.map === 'hidden';
+            document.querySelector('.projects-split').dataset.map = mode;
+            const sizeBtn = document.getElementById('map-size-btn');
+            sizeBtn.textContent = mode === 'large' ? 'Shrink map' : 'Enlarge map';
+            sizeBtn.setAttribute('aria-pressed', mode === 'large');
+            document.getElementById('show-map-btn').hidden = mode !== 'hidden';
+            localStorage.setItem('trackph-projects-map', mode);
+            // A map built inside a hidden (zero-size) box breaks the heat layer, so a map that starts
+            // hidden is only built the first time it's shown.
+            if (mode !== 'hidden' && dataLoaded && !mapStarted) initMap();
+            // Leaflet caches its container size, so it has to re-measure after the column changes.
+            if (map && mode !== 'hidden') map.invalidateSize();
+            // Keep keyboard focus on the page when the button that had it disappears.
+            if (mode === 'hidden') document.getElementById('show-map-btn').focus();
+            else if (wasHidden) document.getElementById('hide-map-btn').focus();
+        }
+        const savedMapView = localStorage.getItem('trackph-projects-map');
+        if (savedMapView === 'hidden' || savedMapView === 'large') {
+            const active = document.activeElement;
+            setMapView(savedMapView);
+            active?.focus(); // restoring a saved view on load shouldn't move focus
+        }
 
         function initMap() {
+            mapStarted = true;
             const mapEl = document.getElementById('projects-map');
             TrackPHMaps.load().then(L => {
                 map = L.map(mapEl).setView([12.8797, 121.7740], 6);

@@ -140,7 +140,7 @@ The project page now shows who is responsible, the location, the budget and a sm
 
 Projects used to need only a name. Now the description, location, both dates and a budget above zero are required, in the forms and in the API. We didn't add database constraints: one live project (Road Widening, #29) has no dates or budget, and we can't make those up. It shows a "Missing" warning until its next edit fills them in. Agency accounts created from the admin panel now need an agency name. Milestones already required a due date.
 
-Proof cards were rebuilt: bigger text, upload time with hours, a "Newest" tag, an inline reason box in place of the browser prompt, and a vote history. Every vote and change of vote is now its own row in `proof_vote_events` (`V17`), so a flipped assessment stays on the page. The audit log page also spells vote rows out ("Changed vote on proof #24 from rejected to looks right") instead of "Updated ProofVote #6".
+Proof cards were rebuilt: bigger text, upload time with hours, a "Newest" tag, an inline reason box in place of the browser prompt, and a vote history. Every vote and change of vote is now its own row in `proof_vote_events` (`V17`), so a flipped assessment stays on the page. The audit log page also spells vote rows out ("Changed vote on proof #24 from rejected to approved") instead of "Updated ProofVote #6".
 
 Checked against a copy of the real database: V17 ran and rebuilt proof 24's three votes in order, the page showed them, a rejection from the new form saved and updated the status, and the API refused a project with no dates or budget.
 

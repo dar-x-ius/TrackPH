@@ -725,7 +725,7 @@
 
         function voteLine(v) {
             // Words as well as colour, so the vote reads the same without colour vision.
-            const verdict = v.upvote ? '<span class="vote-up">&#10003; Looks right</span>' : '<span class="vote-down">&#10007; Rejected</span>';
+            const verdict = v.upvote ? '<span class="vote-up">&#10003; Approved</span>' : '<span class="vote-down">&#10007; Rejected</span>';
             return `${verdict} &middot; <strong>${esc(v.voterUsername)}</strong>${v.reason ? `: &ldquo;${esc(v.reason)}&rdquo;` : ''}
                     <span class="proof-meta"> &middot; ${when(v.votedAt)}</span>`;
         }
@@ -786,7 +786,7 @@
             if (f.voteBlockedReason) return `<span class="proof-blocked">${esc(f.voteBlockedReason)}</span>`;
             const pressed = (up) => f.yourVote === up ? 'btn-primary' : 'btn-secondary';
             return `
-                <button type="button" class="btn ${pressed(true)} btn-sm" aria-pressed="${f.yourVote === true}" onclick="openVoteForm(${milestoneId}, ${f.id}, true)">&#10003; Looks right</button>
+                <button type="button" class="btn ${pressed(true)} btn-sm" aria-pressed="${f.yourVote === true}" onclick="openVoteForm(${milestoneId}, ${f.id}, true)">&#10003; Approve</button>
                 <button type="button" class="btn ${pressed(false)} btn-sm" aria-pressed="${f.yourVote === false}" onclick="openVoteForm(${milestoneId}, ${f.id}, false)">&#10007; Reject</button>`;
         }
 
@@ -800,7 +800,7 @@
                               placeholder="${upvote ? 'For example: matches the site photos on file' : 'For example: photo is from a different site'}"></textarea>
                     <p class="proof-meta mt-1 mb-2">Shown publicly with your name. Every change you make stays in the vote history.</p>
                     <div class="flex gap-2">
-                        <button type="submit" class="btn btn-primary btn-sm">${upvote ? 'Confirm: looks right' : 'Confirm rejection'}</button>
+                        <button type="submit" class="btn btn-primary btn-sm">${upvote ? 'Confirm approval' : 'Confirm rejection'}</button>
                         <button type="button" class="btn btn-secondary btn-sm" onclick="this.closest('form').remove()">Cancel</button>
                     </div>
                     <p class="proof-meta mt-1 mb-0" role="status" aria-live="polite"></p>

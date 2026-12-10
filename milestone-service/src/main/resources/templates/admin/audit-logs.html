@@ -70,7 +70,7 @@
             if (log.entityType === 'ProofVote' && parsed?.after) {
                 // Spell the vote out: "ProofVote #6" told a reader nothing about what was decided or changed.
                 const a = parsed.after, b = parsed.before;
-                const word = v => v.upvote ? 'looks right' : 'rejected';
+                const word = v => v.upvote ? 'approved' : 'rejected';
                 label = b ? `Changed vote on proof #${a.attachmentId} from ${word(b)} to ${word(a)}` : `Voted ${word(a)} on proof #${a.attachmentId}`;
             } else if (log.entityType === 'EndDateRequest' && parsed?.after) {
                 const a = parsed.after;
