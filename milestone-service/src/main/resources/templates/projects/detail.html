@@ -31,6 +31,11 @@
         .upload-proof-fields { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; }
         .upload-proof-fields .form-group { margin: 0; }
         .delete-locked { font-size: 0.85rem; color: var(--text-muted); }
+        .edh-list { list-style: none; padding: 0; margin: 0.5rem 0 0; display: grid; gap: 0.6rem; }
+        .edh-list li { border-left: 3px solid var(--border); padding: 0.1rem 0 0.1rem 0.75rem; font-size: 0.9rem; }
+        .edh-list li.edh-approved { border-left-color: var(--success-border); }
+        .edh-list li.edh-rejected { border-left-color: var(--danger-border); }
+        .edh-list li.edh-pending { border-left-color: var(--info-border); }
         .proj-missing { border: 1px solid var(--warning-border); background: var(--warning-bg); color: var(--warning-text); border-radius: var(--radius-sm); padding: 0.5rem 0.75rem; font-size: 0.9rem; }
         /* Proof cards. Body text stays at 0.9rem or larger: the old all-0.75rem layout was hard to read. */
         .proof-card { display: flex; gap: 1rem; align-items: flex-start; padding: 0.85rem; margin-bottom: 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
@@ -67,6 +72,7 @@
             <span id="proj-status" class="badge"></span>
             <span id="proj-edited" class="view-only"></span>
             <button sec:authorize="hasAnyRole('AGENCY','ADMIN')" type="button" class="btn btn-secondary btn-sm view-only" onclick="toggleEditProject()">Edit</button>
+            <button sec:authorize="hasAnyRole('AGENCY','ADMIN')" type="button" id="change-end-btn" class="btn btn-secondary btn-sm view-only" style="display:none;" onclick="toggleEndDateForm()">Change end date</button>
             <button sec:authorize="hasAnyRole('AGENCY','ADMIN')" type="button" id="cancel-project-btn" class="btn btn-secondary btn-sm view-only" onclick="cancelProject()">Cancel project</button>
             <button sec:authorize="hasAnyRole('AGENCY','ADMIN')" type="button" class="btn btn-secondary btn-sm view-only" onclick="deleteProject()">Delete</button>
         </div>
@@ -85,16 +91,19 @@
                 <dt>Budget</dt>
                 <dd>
                     <span id="proj-budget" class="view-only">&hellip;</span>
+                    <div id="proj-spent" class="text-sm view-only"></div>
                     <input sec:authorize="hasAnyRole('AGENCY','ADMIN')" type="number" id="edit-budget" class="form-control edit-only" step="0.01" min="0.01" aria-label="Budget in pesos" required/>
                 </dd>
                 <dt>Schedule</dt>
                 <dd>
                     <span id="proj-dates" class="view-only">&hellip;</span>
+                    <div id="proj-buffer" class="text-sm text-muted view-only"></div>
                     <span sec:authorize="hasAnyRole('AGENCY','ADMIN')" class="edit-only edit-dates">
                         <input type="date" id="edit-startDate" class="form-control" aria-label="Start date" required/>
                         <span aria-hidden="true">&rarr;</span>
-                        <input type="date" id="edit-endDate" class="form-control" aria-label="End date" required/>
+                        <input type="date" id="edit-endDate" class="form-control" aria-label="End date" aria-describedby="edit-endDate-hint" required/>
                     </span>
+                    <div sec:authorize="hasAnyRole('AGENCY','ADMIN')" id="edit-endDate-hint" class="text-xs text-muted edit-only"></div>
                 </dd>
             </dl>
             <div>
@@ -109,6 +118,36 @@
         </div>
         <p class="text-sm text-muted view-only">* counted automatically, awaiting human check. Reviewers vote on each proof below; a rejected proof stops counting.</p>
     </form>
+
+    <div id="end-date-pending" class="alert alert-info mt-3" style="display:none;"></div>
+
+    <form sec:authorize="hasAnyRole('AGENCY','ADMIN')" id="end-date-form" class="card mt-3 mb-4" style="display:none;" onsubmit="submitEndDateRequest(event)">
+        <h4 class="mt-0">Change end date</h4>
+        <div class="grid-2">
+            <div class="form-group">
+                <label class="form-label" for="edr-date">New end date</label>
+                <input type="date" id="edr-date" class="form-control" required oninput="updateEndDateForm()"/>
+            </div>
+            <div class="form-group" id="edr-spent-group" style="display:none;">
+                <label class="form-label" for="edr-spent">Amount actually spent (&#8369;)</label>
+                <input type="number" id="edr-spent" class="form-control" step="0.01" min="0"/>
+            </div>
+        </div>
+        <p id="edr-early-hint" class="text-sm text-muted" style="display:none;">An earlier date says the project finished early. Every milestone has to be done, and the date can't be in the future or before the last one was finished.</p>
+        <div class="form-group">
+            <label class="form-label" for="edr-reason">Reason (shown publicly)</label>
+            <textarea id="edr-reason" class="form-control" rows="2" maxlength="500" required></textarea>
+        </div>
+        <p id="edr-approval-note" class="text-sm text-muted"></p>
+        <button type="submit" class="btn btn-primary btn-sm" id="edr-submit">Send request</button>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEndDateForm()">Cancel</button>
+        <span id="edr-status" class="text-sm" role="status" aria-live="polite"></span>
+    </form>
+
+    <details id="end-date-history" class="mt-3 mb-4" style="display:none;">
+        <summary style="cursor:pointer;">End date history (<span id="edh-count">0</span>)</summary>
+        <ul id="edh-list" class="edh-list"></ul>
+    </details>
 
     <div class="timeline-head">
         <h3 class="mb-0">Milestone Timeline</h3>
@@ -155,7 +194,7 @@
 
         const statusBadge = {
             PLANNED: 'badge-secondary', IN_PROGRESS: 'badge-info',
-            DELAYED: 'badge-danger', COMPLETED: 'badge-success', COMPLETED_LATE: 'badge-warning', CANCELLED: 'badge-secondary'
+            DELAYED: 'badge-danger', COMPLETED: 'badge-success', COMPLETED_EARLY: 'badge-success', COMPLETED_LATE: 'badge-warning', CANCELLED: 'badge-secondary'
         };
         const msBadge = {
             PENDING: 'badge-secondary', IN_PROGRESS: 'badge-info',
@@ -180,14 +219,19 @@
                         + (p.endDateExtended ? ` <span class="badge badge-warning">Extended</span> (originally ${fmtDate(p.originalEndDate)})` : '');
                     document.getElementById('proj-agency').textContent = p.agencyName ?? '—';
                     document.getElementById('proj-location').textContent = p.location || 'Not set';
-                    document.getElementById('proj-budget').textContent = p.budget != null
-                        ? Number(p.budget).toLocaleString('en-PH', { style: 'currency', currency: 'PHP' }) : 'Not set';
+                    document.getElementById('proj-budget').textContent = p.budget != null ? peso(p.budget) : 'Not set';
                     // Older projects were saved before these fields were required. The next edit has to fill them in.
                     const missing = [!p.startDate && 'start date', !p.endDate && 'end date', p.budget == null && 'budget',
                         !p.location && 'location', !p.description && 'description'].filter(Boolean);
                     const missingEl = document.getElementById('proj-missing');
                     missingEl.hidden = !missing.length;
                     missingEl.textContent = missing.length ? `Missing: ${missing.join(', ')}. The next edit to this project must fill these in.` : '';
+                    const spentEl = document.getElementById('proj-spent');
+                    spentEl.textContent = p.amountSpent != null && p.budget != null ? `Spent ${peso(p.amountSpent)} of ${peso(p.budget)}` : '';
+                    renderBuffer();
+                    const changeBtn = document.getElementById('change-end-btn');
+                    if (changeBtn) changeBtn.style.display = p.endDate && p.status !== 'CANCELLED' && !p.pendingEndDateRequest ? '' : 'none';
+                    loadEndDateHistory();
                     showProjectMap(p);
                     const cancelled = currentProject.status === 'CANCELLED';
                     document.getElementById('proj-cancel-reason').textContent = cancelled && currentProject.cancelReason ? 'Cancelled: ' + currentProject.cancelReason : '';
@@ -281,6 +325,9 @@
             document.getElementById('edit-location').value = p.location ?? '';
             document.getElementById('edit-startDate').value = p.startDate ?? '';
             document.getElementById('edit-endDate').value = p.endDate ?? '';
+            // A set end date only moves through a request an admin approves, so it can't be typed over here.
+            document.getElementById('edit-endDate').disabled = !!p.endDate;
+            document.getElementById('edit-endDate-hint').textContent = p.endDate ? 'To move the end date, use Change end date.' : '';
             document.getElementById('edit-budget').value = p.budget ?? '';
             document.getElementById('edit-project-status').textContent = '';
             editPickedLat = null; editPickedLng = null;
@@ -350,9 +397,133 @@
                 .catch(err => alert(err.message));
         }
 
-        /** "Due 15 Feb 2026" instead of "2026-02-15". Parsed as a local date so it can't slip a day in other time zones. */
-        function fmtDate(d) {
-            return d ? new Date(d + 'T00:00').toLocaleDateString(undefined, { dateStyle: 'medium' }) : 'Not set';
+        let lastMilestones = null;
+        const peso = v => Number(v).toLocaleString('en-PH', { style: 'currency', currency: 'PHP' });
+        const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+        /** How much room the plan leaves before the end date. Padding is normal; the page shows it and lets readers judge. */
+        function renderBuffer() {
+            const el = document.getElementById('proj-buffer');
+            const p = currentProject;
+            // After an early finish the end date is the real finish date, so measuring the old plan against it only looks like a fault.
+            if (!p || !p.endDate || p.status === 'COMPLETED_EARLY' || !lastMilestones || !lastMilestones.length) { el.textContent = ''; return; }
+            const lastDue = lastMilestones.map(m => m.dueDate).filter(Boolean).sort().pop();
+            if (!lastDue) { el.textContent = ''; return; }
+            const days = Math.round((new Date(p.endDate + 'T00:00') - new Date(lastDue + 'T00:00')) / 86400000);
+            el.textContent = days >= 0
+                ? `Last milestone due ${fmtDate(lastDue)} · ${plural(days, 'day')} of buffer before the end date`
+                : `Last milestone due ${plural(-days, 'day')} after the end date`;
+        }
+
+        function loadEndDateHistory() {
+            fetch(`/api/v1/projects/${projectId}/end-date-requests`, { headers })
+                .then(r => r.json())
+                .then(data => {
+                    const requests = data.data ?? [];
+                    const box = document.getElementById('end-date-history');
+                    box.style.display = requests.length ? '' : 'none';
+                    document.getElementById('edh-count').textContent = requests.length;
+                    document.getElementById('edh-list').innerHTML = requests.map(historyRow).join('');
+                    renderPendingBanner(requests.find(r => r.status === 'PENDING'));
+                });
+        }
+
+        function historyRow(r) {
+            const outcome = r.status === 'PENDING' ? 'Waiting for an admin'
+                : `${r.status === 'APPROVED' ? 'Approved' : 'Rejected'} by ${esc(r.decidedByUsername)} on ${fmtDate(r.decidedAt?.slice(0, 10))}`;
+            return `<li class="edh-${r.status.toLowerCase()}">
+                <div><strong>${fmtDate(r.oldEndDate)} &rarr; ${fmtDate(r.newEndDate)}</strong>
+                    <span class="text-muted">asked by ${esc(r.requestedByUsername)} on ${fmtDate(r.createdAt?.slice(0, 10))}</span></div>
+                <div>Reason: ${esc(r.reason)}</div>
+                ${r.earlyFinish && r.amountSpent != null ? `<div>Finished early, spent ${peso(r.amountSpent)}</div>` : ''}
+                <div class="text-muted">${outcome}${r.decisionNote ? ': ' + esc(r.decisionNote) : ''}</div>
+            </li>`;
+        }
+
+        function renderPendingBanner(r) {
+            const el = document.getElementById('end-date-pending');
+            if (!r) { el.style.display = 'none'; el.innerHTML = ''; return; }
+            el.style.display = '';
+            el.innerHTML = `<div><strong>End date change requested</strong> by ${esc(r.requestedByUsername)}:
+                    ${fmtDate(r.oldEndDate)} &rarr; ${fmtDate(r.newEndDate)}${r.earlyFinish ? ' (finished early' + (r.amountSpent != null ? ', spent ' + peso(r.amountSpent) : '') + ')' : ''}.</div>
+                <div>Reason: ${esc(r.reason)}</div>
+                ${role === 'ADMIN' ? `
+                <div class="form-group mt-2 mb-2">
+                    <label class="form-label" for="edr-note">Decision note (shown publicly)</label>
+                    <textarea id="edr-note" class="form-control" rows="2" maxlength="500" placeholder="Required when rejecting"></textarea>
+                </div>
+                <button type="button" class="btn btn-primary btn-sm" onclick="decideEndDate(${r.id}, 'approve')">Approve</button>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="decideEndDate(${r.id}, 'reject')">Reject</button>
+                <span id="edr-decision-status" class="text-sm" role="status" aria-live="polite"></span>` : ''}`;
+        }
+
+        function decideEndDate(requestId, action) {
+            const status = document.getElementById('edr-decision-status');
+            const note = document.getElementById('edr-note').value.trim();
+            if (action === 'reject' && !note) { status.textContent = 'Give a reason for rejecting.'; status.style.color = 'var(--danger-text)'; return; }
+            status.style.color = '';
+            status.textContent = 'Saving...';
+            fetch(`/api/v1/end-date-requests/${requestId}/${action}`, { method: 'POST', headers: jsonHeaders, body: JSON.stringify({ note: note || null }) })
+                .then(r => r.json().then(body => ({ ok: r.ok, body })))
+                .then(({ ok, body }) => {
+                    if (!ok) throw new Error(body.message || 'Failed to save the decision');
+                    // Approving moves the end date, which can change the project status.
+                    loadProject();
+                    loadMilestones();
+                })
+                .catch(err => { status.textContent = err.message; status.style.color = 'var(--danger-text)'; });
+        }
+
+        function toggleEndDateForm() {
+            const form = document.getElementById('end-date-form');
+            const opening = form.style.display === 'none';
+            form.style.display = opening ? '' : 'none';
+            if (!opening) return;
+            form.reset();
+            document.getElementById('edr-status').textContent = '';
+            document.getElementById('edr-submit').textContent = role === 'ADMIN' ? 'Change now' : 'Send request';
+            document.getElementById('edr-approval-note').textContent = role === 'ADMIN'
+                ? 'As an admin, your change applies at once and is recorded as approved.'
+                : 'An admin has to approve this before the end date changes.';
+            updateEndDateForm();
+            document.getElementById('edr-date').focus();
+        }
+
+        /** The amount spent only matters for an early finish, so it shows and becomes required only for an earlier date. */
+        function updateEndDateForm() {
+            const value = document.getElementById('edr-date').value;
+            const early = !!value && !!currentProject?.endDate && value < currentProject.endDate;
+            document.getElementById('edr-spent-group').style.display = early ? '' : 'none';
+            document.getElementById('edr-early-hint').style.display = early ? '' : 'none';
+            document.getElementById('edr-spent').required = early;
+        }
+
+        function submitEndDateRequest(e) {
+            e.preventDefault();
+            const form = e.target;
+            if (!form.checkValidity()) { form.reportValidity(); return; }
+            const status = document.getElementById('edr-status');
+            const button = document.getElementById('edr-submit');
+            const spent = document.getElementById('edr-spent');
+            button.disabled = true;
+            status.style.color = '';
+            status.textContent = 'Sending...';
+            fetch(`/api/v1/projects/${projectId}/end-date-requests`, {
+                method: 'POST', headers: jsonHeaders, body: JSON.stringify({
+                    newEndDate: document.getElementById('edr-date').value,
+                    reason: document.getElementById('edr-reason').value,
+                    amountSpent: spent.required ? spent.value : null
+                })
+            })
+                .then(r => r.json().then(body => ({ ok: r.ok, body })))
+                .then(({ ok, body }) => {
+                    if (!ok) throw new Error(body.message || 'Failed to send the request');
+                    form.style.display = 'none';
+                    loadProject();
+                    loadMilestones();
+                })
+                .catch(err => { status.textContent = err.message; status.style.color = 'var(--danger-text)'; })
+                .finally(() => { button.disabled = false; });
         }
 
         function showTimelineProgress(milestones) {
@@ -368,6 +539,8 @@
                 .then(r => r.json())
                 .then(data => {
                     const milestones = data.data ?? [];
+                    lastMilestones = milestones;
+                    renderBuffer();
                     const container = document.getElementById('milestones-container');
                     if (!milestones.length) {
                         container.innerHTML = '<div class="empty-state"><p>No milestones yet. Add the first one above.</p></div>';

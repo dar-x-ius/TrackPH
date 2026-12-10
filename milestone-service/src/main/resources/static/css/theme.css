@@ -777,3 +777,13 @@ main input:focus, main textarea:focus, main select:focus {
 .address-suggestions li:hover, .address-suggestions li[aria-selected="true"] { background: var(--surface-raised); }
 .address-status { margin: 0.3rem 0 0; font-size: 0.85rem; color: var(--text-muted); }
 
+/* Sortable table headers (table-sort.js wraps each header's text in this button). */
+.th-sort { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0; margin: 0; border: 0; background: none; box-shadow: none;
+    color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+.th-sort:focus-visible { box-shadow: var(--focus-ring); border-radius: var(--radius-sm); }
+th[aria-sort="ascending"] .th-sort::after { content: "\2191"; }
+th[aria-sort="descending"] .th-sort::after { content: "\2193"; }
+
+
+/* Text for screen readers only, e.g. a name for an otherwise empty table header. */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

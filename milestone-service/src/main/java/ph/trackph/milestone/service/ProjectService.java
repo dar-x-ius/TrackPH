@@ -11,10 +11,12 @@ import ph.trackph.milestone.dto.response.ProjectResponse;
 import ph.trackph.milestone.exception.ResourceNotFoundException;
 import ph.trackph.milestone.exception.UnauthorizedException;
 import ph.trackph.milestone.model.Attachment;
+import ph.trackph.milestone.model.EndDateRequest;
 import ph.trackph.milestone.model.Milestone;
 import ph.trackph.milestone.model.Project;
 import ph.trackph.milestone.model.User;
 import ph.trackph.milestone.repository.AttachmentRepository;
+import ph.trackph.milestone.repository.EndDateRequestRepository;
 import ph.trackph.milestone.repository.MilestoneRepository;
 import ph.trackph.milestone.repository.ProjectRepository;
 import ph.trackph.milestone.repository.UserRepository;
@@ -32,13 +34,14 @@ public class ProjectService {
     private final AuditContext auditContext;
     private final JdbcTemplate jdbcTemplate;
     private final StatusService statusService;
+    private final EndDateRequestRepository endDateRequestRepository;
 
     public Page<ProjectResponse> findAll(Pageable pageable) {
         return projectRepository.findAll(pageable).map(ProjectResponse::from);
     }
 
     public ProjectResponse findById(Long id) {
-        return ProjectResponse.from(getOrThrow(id));
+        return ProjectResponse.from(getOrThrow(id), endDateRequestRepository.existsByProjectIdAndStatus(id, EndDateRequest.Status.PENDING));
     }
 
     /**
@@ -125,6 +128,16 @@ public class ProjectService {
         }
         project.setDeletedAt(now);
         projectRepository.save(project);
+        // Archived projects drop out of every lookup, so a request left pending would point at a project nobody can load.
+        User archivedBy = userRepository.findById(requesterId).orElseThrow(() -> new ResourceNotFoundException("User", requesterId));
+        endDateRequestRepository.findByProjectIdOrderByCreatedAtDescIdDesc(id).stream()
+                .filter(r -> r.getStatus() == EndDateRequest.Status.PENDING)
+                .forEach(r -> {
+                    r.setStatus(EndDateRequest.Status.REJECTED);
+                    r.setDecisionNote("Project archived");
+                    r.setDecidedBy(archivedBy);
+                    r.setDecidedAt(now);
+                });
 
         auditContext.recordDeletion("Project", id, Map.of(
                 "project", snapshot,
@@ -163,7 +176,12 @@ public class ProjectService {
         project.setName(req.name());
         if (req.description() != null) project.setDescription(req.description());
         if (req.startDate() != null) project.setStartDate(req.startDate());
-        if (req.endDate() != null) project.setEndDate(req.endDate());
+        if (req.endDate() != null && project.getEndDate() == null) {
+            project.setEndDate(req.endDate());
+        } else if (req.endDate() != null && !req.endDate().equals(project.getEndDate())) {
+            // A set deadline only moves through EndDateRequestService, so the change gets an approval and a public record.
+            throw new IllegalArgumentException("Use an end-date change request to move a set end date");
+        }
         if (project.getOriginalEndDate() == null && project.getEndDate() != null) project.setOriginalEndDate(project.getEndDate());
         if (req.budget() != null) project.setBudget(req.budget());
 
@@ -184,7 +202,8 @@ public class ProjectService {
         return projectRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Project", id));
     }
 
-    public ProjectService(final ProjectRepository projectRepository, final UserRepository userRepository, final AttachmentRepository attachmentRepository, final MilestoneRepository milestoneRepository, final AuditContext auditContext, final JdbcTemplate jdbcTemplate, final StatusService statusService) {
+    public ProjectService(final ProjectRepository projectRepository, final UserRepository userRepository, final AttachmentRepository attachmentRepository, final MilestoneRepository milestoneRepository, final AuditContext auditContext, final JdbcTemplate jdbcTemplate, final StatusService statusService, final EndDateRequestRepository endDateRequestRepository) {
+        this.endDateRequestRepository = endDateRequestRepository;
         this.statusService = statusService;
         this.projectRepository = projectRepository;
         this.userRepository = userRepository;

@@ -12,8 +12,24 @@
         <a sec:authorize="isAuthenticated()" th:href="@{/projects/new}" class="btn btn-primary btn-sm">+ New Project</a>
     </div>
 
-    <div class="filter-bar">
-        <a th:href="@{/projects/archived}" class="btn btn-secondary btn-sm">View Archived</a>
+    <div class="filter-bar project-filters" role="search">
+        <div class="form-group">
+            <label class="form-label" for="project-search">Search</label>
+            <input type="search" id="project-search" class="form-control" placeholder="Name, agency or place" autocomplete="off"/>
+        </div>
+        <div class="form-group">
+            <label class="form-label" for="status-filter">Status</label>
+            <select id="status-filter" class="form-control">
+                <option value="">All statuses</option>
+                <option value="PLANNED">Planned</option>
+                <option value="IN_PROGRESS">In progress</option>
+                <option value="DELAYED">Delayed</option>
+                <option value="COMPLETED">Completed (incl. early and late)</option>
+                <option value="CANCELLED">Cancelled</option>
+            </select>
+        </div>
+        <span id="filter-count" class="text-sm text-muted" role="status" aria-live="polite"></span>
+        <a th:href="@{/projects/archived}" class="btn btn-secondary btn-sm" style="margin-left:auto;">View archived</a>
     </div>
 
     <div class="stats-row">
@@ -41,6 +57,14 @@
            wider than the column and off the right edge instead of scrolling inside it. */
         .projects-split { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 1.5rem; align-items: start; }
         @media (max-width: 1100px) { .projects-split { grid-template-columns: minmax(0, 1fr); } }
+        .project-filters { flex-wrap: wrap; align-items: flex-end; }
+        .project-filters .form-group { margin: 0; }
+        .project-filters #project-search { min-width: 16rem; }
+        .project-filters .btn-sm, .map-toggle .btn-sm, #projects-table .view-link { min-height: 2rem; }
+        #projects-table .project-link { color: var(--text); font-weight: 600; text-decoration: none; }
+        #projects-table .project-link:hover { color: var(--text-accent); text-decoration: underline; }
+        #projects-table .col-budget { white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .map-note { font-size: 0.85rem; color: var(--text-muted); margin: 0.5rem 0 0; }
         .map-toggle { display: flex; gap: 0.4rem; margin-bottom: 0.75rem; }
         .map-toggle .btn[aria-pressed="true"] { background: var(--primary); color: var(--primary-text); }
         .map-legend { font-size: 0.85rem; margin-bottom: 0.5rem; color: var(--text-muted, inherit); }
@@ -48,11 +72,11 @@
         #projects-map { height: 420px; border-radius: var(--radius); background: var(--surface-raised); }
         #projects-table tbody tr.map-highlighted { background: var(--surface-raised); }
         /* Narrower columns for the split layout: Agency becomes a subtitle under Name, Start/End
-           merge into one Timeline column, and the action is an icon button — five columns instead
-           of seven fits inside the table's half of the split without needing horizontal scroll
+           merge into one Timeline column, and the action is an icon button — six columns instead
+           of eight fits inside the table's half of the split without needing horizontal scroll
            (which a plain mouse wheel can't reach anyway, so it's not a usable fallback here). */
         #projects-table th, #projects-table td { padding: 0.6rem 0.75rem; }
-        #projects-table .agency-sub { display: block; font-size: 0.75rem; color: var(--text-muted); font-weight: 400; }
+        #projects-table .agency-sub { display: block; font-size: 0.85rem; color: var(--text-muted); font-weight: 400; }
         #projects-table .view-link { display: inline-flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; padding: 0; }
         /* Safety net for an unusually long project name — scrolls instead of pushing the action column off-screen. */
         .card-table { overflow-x: auto; }
@@ -61,7 +85,7 @@
            above all — stay reachable without relying on a horizontal scroll a plain swipe/wheel
            won't discover. */
         @media (max-width: 480px) {
-            #projects-table .col-timeline, #projects-table .col-milestones { display: none; }
+            #projects-table .col-timeline, #projects-table .col-milestones, #projects-table .col-budget { display: none; }
         }
     </style>
 
@@ -74,13 +98,14 @@
                     <tr>
                         <th data-sort="name">Name</th>
                         <th data-sort="status">Status</th>
+                        <th data-sort="budget" class="col-budget">Budget</th>
                         <th data-sort="startDate" class="col-timeline">Timeline</th>
                         <th data-sort="milestoneCount" class="col-milestones">Milestones</th>
-                        <th></th>
+                        <th><span class="sr-only">Open</span></th>
                     </tr>
                 </thead>
                 <tbody id="projects-body">
-                    <tr><td colspan="5"><div class="empty-state">Loading&hellip;</div></td></tr>
+                    <tr><td colspan="6"><div class="empty-state">Loading&hellip;</div></td></tr>
                 </tbody>
             </table>
         </div>
@@ -91,8 +116,10 @@
                 <button type="button" class="btn btn-secondary btn-sm" data-metric="budget" aria-pressed="false" onclick="setHeatMetric('budget')">Budget</button>
                 <button type="button" class="btn btn-secondary btn-sm" data-metric="delays" aria-pressed="false" onclick="setHeatMetric('delays')">Delays</button>
             </div>
+            <div id="lens-help" class="map-legend">Where projects are concentrated.</div>
             <div id="budget-legend" class="map-legend" hidden></div>
-            <div id="projects-map"></div>
+            <div id="projects-map" role="region" aria-label="Map of projects"></div>
+            <p id="unmapped-note" class="map-note" hidden></p>
         </div>
     </div>
 
@@ -102,25 +129,44 @@
 
         const statusBadge = {
             PLANNED: 'badge-secondary', IN_PROGRESS: 'badge-info',
-            DELAYED: 'badge-danger', COMPLETED: 'badge-success', COMPLETED_LATE: 'badge-warning', CANCELLED: 'badge-secondary'
+            DELAYED: 'badge-danger', COMPLETED: 'badge-success', COMPLETED_EARLY: 'badge-success', COMPLETED_LATE: 'badge-warning', CANCELLED: 'badge-secondary'
         };
 
-        function renderProjects(projects) {
+        const peso = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', maximumFractionDigits: 0 });
+
+        // The sorter hands back the full list in its new order; filtering happens here so sort and filter combine.
+        let ordered = [];
+        function renderProjects(list) {
+            ordered = list;
             const tbody = document.getElementById('projects-body');
             if (!projects.length) {
-                tbody.innerHTML = '<tr><td colspan="5"><div class="empty-state"><p>No projects yet. Create the first one to get started.</p></div></td></tr>';
+                tbody.innerHTML = '<tr><td colspan="6"><div class="empty-state"><p>No projects yet. Create the first one to get started.</p></div></td></tr>';
                 return;
             }
-            tbody.innerHTML = projects.map(p => `
-                <tr id="project-row-${p.id}" onclick="focusProjectOnMap(${p.id})" style="cursor:pointer;">
-                    <td><strong>${p.name}</strong><span class="agency-sub">${p.agencyName ?? '—'}</span></td>
+            const q = document.getElementById('project-search').value.trim().toLowerCase();
+            const status = document.getElementById('status-filter').value;
+            const shown = list.filter(p =>
+                (!q || [p.name, p.agencyName, p.location].some(v => (v ?? '').toLowerCase().includes(q)))
+                && (!status || p.status === status || (status === 'COMPLETED' && p.status.startsWith('COMPLETED'))));
+            document.getElementById('filter-count').textContent =
+                (q || status) ? `Showing ${shown.length} of ${projects.length} projects` : '';
+            if (!shown.length) {
+                tbody.innerHTML = '<tr><td colspan="6"><div class="empty-state"><p>No projects match these filters.</p></div></td></tr>';
+                return;
+            }
+            tbody.innerHTML = shown.map(p => `
+                <tr id="project-row-${p.id}" onclick="focusProjectOnMap(${p.id})" style="cursor:pointer;" title="Click the row to find it on the map">
+                    <td><a class="project-link" href="/projects/${p.id}" onclick="event.stopPropagation()">${esc(p.name)}</a><span class="agency-sub">${esc(p.agencyName ?? '—')}</span></td>
                     <td><span class="badge ${statusBadge[p.status] || 'badge-secondary'}">${statusLabel(p.status, p.needsReview)}</span></td>
-                    <td class="col-timeline">${p.startDate ?? '—'} &rarr; ${p.endDate ?? '—'}${p.endDateExtended ? ` <span class="badge badge-warning" title="Originally ${p.originalEndDate}">Extended</span>` : ''}</td>
+                    <td class="col-budget">${p.budget != null ? peso.format(p.budget) : '<span class="text-muted">Not set</span>'}</td>
+                    <td class="col-timeline">${fmtDate(p.startDate)} &rarr; ${fmtDate(p.endDate)}${p.endDateExtended ? ` <span class="badge badge-warning" title="Originally ${fmtDate(p.originalEndDate)}">Extended</span>` : ''}</td>
                     <td class="col-milestones">${p.milestoneCount}</td>
-                    <td><a href="/projects/${p.id}" class="btn btn-secondary btn-sm view-link" title="View project" aria-label="View project" onclick="event.stopPropagation()">&rarr;</a></td>
+                    <td><a href="/projects/${p.id}" class="btn btn-secondary btn-sm view-link" title="Open ${esc(p.name)}" aria-label="Open ${esc(p.name)}" onclick="event.stopPropagation()">&rarr;</a></td>
                 </tr>
             `).join('');
         }
+        document.getElementById('project-search').addEventListener('input', () => renderProjects(ordered));
+        document.getElementById('status-filter').addEventListener('change', () => renderProjects(ordered));
 
         let projects = [];
 
@@ -132,7 +178,7 @@
                 document.getElementById('stat-total').textContent = projects.length;
                 document.getElementById('stat-inprogress').textContent = projects.filter(p => p.status === 'IN_PROGRESS').length;
                 document.getElementById('stat-delayed').textContent = projects.filter(p => p.status === 'DELAYED').length;
-                document.getElementById('stat-completed').textContent = projects.filter(p => p.status === 'COMPLETED' || p.status === 'COMPLETED_LATE').length;
+                document.getElementById('stat-completed').textContent = projects.filter(p => p.status.startsWith('COMPLETED')).length;
 
                 renderProjects(projects);
                 makeSortable(document.getElementById('projects-table'), () => projects, renderProjects);
@@ -155,12 +201,16 @@
                 const geocoded = projects.filter(p => p.geocodeStatus === 'DONE' && p.latitude != null && p.longitude != null);
                 geocoded.forEach(p => {
                     const marker = L.marker([p.latitude, p.longitude]).addTo(map)
-                        .bindPopup(() => `<strong>${p.name}</strong><br>${p.location ?? ''}<br>${statusLabel(p.status, p.needsReview)}`
+                        .bindPopup(() => `<strong><a href="/projects/${p.id}">${esc(p.name)}</a></strong><br>${esc(p.location ?? '')}<br>${statusLabel(p.status, p.needsReview)}`
                             + (budgetById[p.id] != null ? `<br>Budget: ${shortMoney(budgetById[p.id])}` : ''));
                     marker.on('click', () => highlightRow(p.id));
                     markers[p.id] = marker;
                 });
 
+                const unmapped = projects.length - geocoded.length;
+                const note = document.getElementById('unmapped-note');
+                note.hidden = !unmapped;
+                note.textContent = `${unmapped} project${unmapped === 1 ? ' isn\'t' : 's aren\'t'} on the map yet: the address couldn't be found or is still being looked up.`;
                 loadHeatLayer();
             }).catch(() => TrackPHMaps.unavailable(mapEl));
         }
@@ -206,8 +256,15 @@
             legend.textContent = `Total ${shortMoney(total)} · Largest ${shortMoney(max)} · ${budgeted.length} mapped project${budgeted.length === 1 ? '' : 's'}`;
         }
 
+        const LENS_HELP = {
+            density: 'Where projects are concentrated.',
+            budget: 'Hotter areas hold more money. Labels show each project\'s budget.',
+            delays: 'Hotter areas have more overdue work.'
+        };
+
         function setHeatMetric(metric) {
             currentMetric = metric;
+            document.getElementById('lens-help').textContent = LENS_HELP[metric];
             document.querySelectorAll('.map-toggle .btn').forEach(btn => {
                 btn.setAttribute('aria-pressed', btn.dataset.metric === metric ? 'true' : 'false');
             });

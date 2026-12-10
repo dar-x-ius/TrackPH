@@ -72,6 +72,12 @@
                 const a = parsed.after, b = parsed.before;
                 const word = v => v.upvote ? 'looks right' : 'rejected';
                 label = b ? `Changed vote on proof #${a.attachmentId} from ${word(b)} to ${word(a)}` : `Voted ${word(a)} on proof #${a.attachmentId}`;
+            } else if (log.entityType === 'EndDateRequest' && parsed?.after) {
+                const a = parsed.after;
+                const move = `${esc(a.oldEndDate)} to ${esc(a.newEndDate)}`;
+                label = parsed.before ? `${a.status === 'APPROVED' ? 'Approved' : 'Rejected'} end date change on ${esc(a.projectName)} (${move})`
+                    : a.status === 'APPROVED' ? `Changed end date of ${esc(a.projectName)} (${move})`
+                    : `Asked to move end date of ${esc(a.projectName)} (${move})`;
             } else if (log.entityType) {
                 const verb = parsed?.deleted ? 'Deleted' : (parsed && parsed.before === null) ? 'Created' : 'Updated';
                 label = `${verb} ${log.entityType}${log.entityId != null ? ' #' + log.entityId : ''}`;
@@ -134,6 +140,7 @@
          * sits right in the before/after snapshot already captured in `details`, so no extra API call. */
         function projectLink(log) {
             if (log.entityType === 'Project') return `/projects/${log.entityId}`;
+            if (log.entityType === 'EndDateRequest') { try { const id = JSON.parse(log.details)?.after?.projectId; if (id) return `/projects/${id}`; } catch (e) {} return null; }
             if (log.entityType === 'Milestone') {
                 try {
                     const d = JSON.parse(log.details);

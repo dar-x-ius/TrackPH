@@ -6,10 +6,17 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
-public record ProjectResponse(Long id, String name, String description, Long agencyId, String agencyName, String status, LocalDate startDate, LocalDate endDate, String location, Double latitude, Double longitude, String geocodeStatus, BigDecimal budget, int milestoneCount, LocalDateTime createdAt, boolean needsReview, String cancelReason, LocalDate originalEndDate, boolean endDateExtended) {
+public record ProjectResponse(Long id, String name, String description, Long agencyId, String agencyName, String status, LocalDate startDate, LocalDate endDate, String location, Double latitude, Double longitude, String geocodeStatus, BigDecimal budget, int milestoneCount, LocalDateTime createdAt, boolean needsReview, String cancelReason, LocalDate originalEndDate, boolean endDateExtended,
+                              BigDecimal amountSpent, boolean pendingEndDateRequest) {
 
     public static ProjectResponse from(Project p) {
-        return new ProjectResponse(p.getId(), p.getName(), p.getDescription(), p.getAgency().getId(), responsibleEntity(p), p.getStatus().name(), p.getStartDate(), p.getEndDate(), p.getLocation(), p.getLatitude(), p.getLongitude(), p.getGeocodeStatus().name(), p.getBudget(), p.getMilestones().size(), p.getCreatedAt(), needsReview(p), p.getCancelReason(), p.getOriginalEndDate(), extended(p));
+        return from(p, false);
+    }
+
+    /** {@code pendingEndDateRequest} comes from the request table, which a static factory can't reach; ProjectService.findById passes it. */
+    public static ProjectResponse from(Project p, boolean pendingEndDateRequest) {
+        return new ProjectResponse(p.getId(), p.getName(), p.getDescription(), p.getAgency().getId(), responsibleEntity(p), p.getStatus().name(), p.getStartDate(), p.getEndDate(), p.getLocation(), p.getLatitude(), p.getLongitude(), p.getGeocodeStatus().name(), p.getBudget(), p.getMilestones().size(), p.getCreatedAt(), needsReview(p), p.getCancelReason(), p.getOriginalEndDate(), extended(p),
+                p.getAmountSpent(), pendingEndDateRequest);
     }
 
     /** The original end date is kept so a later, pushed-out date shows as extended. */

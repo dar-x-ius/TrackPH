@@ -22,7 +22,10 @@ window.makeSortable = function (table, getRows, renderRows) {
 
     headers.forEach(th => {
         th.classList.add('sortable');
-        th.addEventListener('click', () => {
+        th.setAttribute('aria-sort', 'none');
+        // A real button, so keyboard and screen reader users can sort too; a bare <th> click handler only works with a mouse.
+        th.innerHTML = `<button type="button" class="th-sort">${th.innerHTML}</button>`;
+        th.querySelector('button').addEventListener('click', () => {
             const key = th.dataset.sort;
             sortAsc = sortKey === key ? !sortAsc : true;
             sortKey = key;

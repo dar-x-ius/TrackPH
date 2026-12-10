@@ -47,8 +47,14 @@ public final class StatusDeriver {
         return (status == Milestone.Status.IN_PROGRESS || isDone(status)) && unreviewedProofs > 0;
     }
 
-    /** {@code current} only matters for CANCELLED, the one status a person sets by hand. A null {@code endDate} skips the end-date rules. */
-    public static Project.Status deriveProject(Project.Status current, LocalDate endDate, LocalDate today, List<MilestoneFacts> milestones) {
+    /**
+     * {@code current} only matters for CANCELLED, the one status a person sets by hand. A null {@code endDate} skips the end-date rules.
+     * Against the end date, an unfinished milestone counts by its due date (the plan) and a finished one by its completion date (what
+     * happened): a milestone due after the end date but finished before it was on time. COMPLETED_EARLY needs an approved end date
+     * that was pulled in before {@code originalEndDate}.
+     */
+    public static Project.Status deriveProject(Project.Status current, LocalDate endDate, LocalDate originalEndDate, LocalDate today,
+                                               List<MilestoneFacts> milestones) {
         if (current == Project.Status.CANCELLED) return Project.Status.CANCELLED;
         // The empty check must come first: allMatch on an empty list is true, which would mark a project with no milestones COMPLETED.
         if (milestones.isEmpty()) return Project.Status.PLANNED;
@@ -56,16 +62,19 @@ public final class StatusDeriver {
         LocalDate lastDue = milestones.stream().map(MilestoneFacts::dueDate).max(LocalDate::compareTo).orElseThrow();
         LocalDate latestCompleted = milestones.stream().map(MilestoneFacts::completedDate)
                 .filter(java.util.Objects::nonNull).max(LocalDate::compareTo).orElse(null);
-        boolean planPastEnd = endDate != null && lastDue.isAfter(endDate);
+        boolean planPastEnd = endDate != null && milestones.stream().anyMatch(m -> !isDone(m.status()) && m.dueDate().isAfter(endDate));
 
         // While the project is running, the plan must reach the end date, or a project with one early milestone
         // finished would count as finished. Once the end date has passed no milestone can still be added in time,
         // so finishing every milestone you have is finishing the project.
         boolean allDone = milestones.stream().allMatch(m -> isDone(m.status()));
-        boolean planReachesEnd = endDate == null || !lastDue.isBefore(endDate) || today.isAfter(endDate);
+        // An end date pulled in before the original only gets approved once every milestone is done, so it ends the plan too.
+        boolean pulledIn = endDate != null && originalEndDate != null && endDate.isBefore(originalEndDate);
+        boolean planReachesEnd = endDate == null || !lastDue.isBefore(endDate) || today.isAfter(endDate) || pulledIn;
         if (allDone && planReachesEnd) {
-            boolean late = endDate != null && (planPastEnd || (latestCompleted != null && latestCompleted.isAfter(endDate)));
-            return late ? Project.Status.COMPLETED_LATE : Project.Status.COMPLETED;
+            if (endDate != null && latestCompleted != null && latestCompleted.isAfter(endDate)) return Project.Status.COMPLETED_LATE;
+            boolean early = endDate != null && originalEndDate != null && endDate.isBefore(originalEndDate);
+            return early ? Project.Status.COMPLETED_EARLY : Project.Status.COMPLETED;
         }
         boolean anyOverdue = milestones.stream().anyMatch(m -> m.status() == Milestone.Status.OVERDUE);
         if (anyOverdue || planPastEnd || (endDate != null && today.isAfter(endDate))) return Project.Status.DELAYED;
@@ -76,7 +85,8 @@ public final class StatusDeriver {
     }
 
     public static boolean projectNeedsReview(Project.Status status, boolean anyMilestoneNeedsReview) {
-        return (status == Project.Status.COMPLETED || status == Project.Status.COMPLETED_LATE || status == Project.Status.IN_PROGRESS)
+        return (status == Project.Status.COMPLETED || status == Project.Status.COMPLETED_EARLY || status == Project.Status.COMPLETED_LATE
+                || status == Project.Status.IN_PROGRESS)
                 && anyMilestoneNeedsReview;
     }
 }

@@ -42,6 +42,21 @@
         </table>
     </div>
 
+    <section sec:authorize="hasRole('ADMIN')" class="mt-4" aria-labelledby="edr-heading">
+        <h3 id="edr-heading">End-date requests</h3>
+        <p class="text-sm text-muted">Agencies asking to move a project's end date. Approve or reject on the project page; your note is shown publicly.</p>
+        <div class="card card-table">
+            <table class="table">
+                <thead>
+                    <tr><th>Project</th><th>Asked by</th><th>Change</th><th>Reason</th><th>Waiting</th></tr>
+                </thead>
+                <tbody id="edr-body">
+                    <tr><td colspan="5"><div class="empty-state">Loading&hellip;</div></td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
     <script>
         const token = localStorage.getItem('trackph-token') || '';
         const headers = token ? {'Authorization': 'Bearer ' + token} : {};
@@ -92,8 +107,33 @@
                 .catch(err => alert(err.message));
         }
 
+        function loadEndDateRequests() {
+            const tbody = document.getElementById('edr-body');
+            if (!tbody) return;
+            fetch('/api/v1/end-date-requests/pending', { headers })
+                .then(r => r.json())
+                .then(d => {
+                    const rows = d.data ?? [];
+                    if (!rows.length) {
+                        tbody.innerHTML = '<tr><td colspan="5"><div class="empty-state"><p>No end-date requests waiting.</p></div></td></tr>';
+                        return;
+                    }
+                    const days = r => Math.max(0, Math.floor((Date.now() - new Date(r.createdAt)) / 86400000));
+                    tbody.innerHTML = rows.map(r => `
+                        <tr>
+                            <td><a href="/projects/${r.projectId}">${esc(r.projectName)}</a></td>
+                            <td>${esc(r.requestedByUsername)}</td>
+                            <td class="text-sm">${fmtDate(r.oldEndDate)} &rarr; ${fmtDate(r.newEndDate)}${r.earlyFinish ? '<span class="agency-sub">Finished early</span>' : ''}</td>
+                            <td class="text-sm">${esc(r.reason)}</td>
+                            <td class="text-sm">${days(r) === 0 ? 'Today' : days(r) + ' day' + (days(r) === 1 ? '' : 's')}</td>
+                        </tr>
+                    `).join('');
+                });
+        }
+
         loadSettings();
         loadQueue();
+        loadEndDateRequests();
     </script>
 </main>
 </body>

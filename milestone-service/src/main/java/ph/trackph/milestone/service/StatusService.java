@@ -103,7 +103,7 @@ public class StatusService {
     private void refresh(Project project) {
         List<StatusDeriver.MilestoneFacts> facts = milestoneRepository.findByProjectIdOrderBySequenceOrderAsc(project.getId())
                 .stream().map(m -> new StatusDeriver.MilestoneFacts(m.getStatus(), m.getDueDate(), m.getCompletedDate())).toList();
-        Project.Status derived = StatusDeriver.deriveProject(project.getStatus(), project.getEndDate(), LocalDate.now(), facts);
+        Project.Status derived = StatusDeriver.deriveProject(project.getStatus(), project.getEndDate(), project.getOriginalEndDate(), LocalDate.now(), facts);
         if (derived != project.getStatus()) {
             project.setStatus(derived);
             projectRepository.save(project);

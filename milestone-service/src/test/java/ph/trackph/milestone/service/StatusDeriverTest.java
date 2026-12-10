@@ -68,83 +68,114 @@ class StatusDeriverTest {
     // --- project ---
 
     @Test void cancelledSticks() {
-        assertEquals(Project.Status.CANCELLED, deriveProject(Project.Status.CANCELLED, d(10), TODAY,
+        assertEquals(Project.Status.CANCELLED, deriveProject(Project.Status.CANCELLED, d(10), null, TODAY,
                 List.of(f(Milestone.Status.COMPLETED, d(10), d(-1)))));
     }
 
     @Test void noMilestonesIsPlanned() {
-        assertEquals(Project.Status.PLANNED, deriveProject(Project.Status.COMPLETED, d(10), TODAY, List.of()));
+        assertEquals(Project.Status.PLANNED, deriveProject(Project.Status.COMPLETED, d(10), null, TODAY, List.of()));
     }
 
     @Test void oneFinishedMilestoneShortOfEndDateIsInProgress() {
-        assertEquals(Project.Status.IN_PROGRESS, deriveProject(Project.Status.PLANNED, d(60), TODAY,
+        assertEquals(Project.Status.IN_PROGRESS, deriveProject(Project.Status.PLANNED, d(60), null, TODAY,
                 List.of(f(Milestone.Status.COMPLETED, d(-10), d(-12)))));
     }
 
     @Test void allDoneEarlyBecomesCompletedOnceTheEndDatePasses() {
-        assertEquals(Project.Status.COMPLETED, deriveProject(Project.Status.IN_PROGRESS, d(-1), TODAY,
+        assertEquals(Project.Status.COMPLETED, deriveProject(Project.Status.IN_PROGRESS, d(-1), null, TODAY,
                 List.of(f(Milestone.Status.COMPLETED, d(-10), d(-12)))));
     }
 
     @Test void allDoneEarlyButFinishedAfterTheEndDateIsCompletedLate() {
-        assertEquals(Project.Status.COMPLETED_LATE, deriveProject(Project.Status.IN_PROGRESS, d(-5), TODAY,
+        assertEquals(Project.Status.COMPLETED_LATE, deriveProject(Project.Status.IN_PROGRESS, d(-5), null, TODAY,
                 List.of(f(Milestone.Status.COMPLETED, d(-10), d(-1)))));
     }
 
     @Test void allDoneLastDueOnEndDateIsCompleted() {
-        assertEquals(Project.Status.COMPLETED, deriveProject(Project.Status.PLANNED, d(10), TODAY,
+        assertEquals(Project.Status.COMPLETED, deriveProject(Project.Status.PLANNED, d(10), null, TODAY,
                 List.of(f(Milestone.Status.COMPLETED, d(-5), d(-6)), f(Milestone.Status.COMPLETED, d(10), d(0)))));
     }
 
     @Test void allDoneButFinishedAfterEndDateIsCompletedLate() {
-        assertEquals(Project.Status.COMPLETED_LATE, deriveProject(Project.Status.PLANNED, d(-2), TODAY,
+        assertEquals(Project.Status.COMPLETED_LATE, deriveProject(Project.Status.PLANNED, d(-2), null, TODAY,
                 List.of(f(COMPLETED_LATE, d(-2), TODAY))));
     }
 
-    @Test void milestoneDueAfterEndDateMakesCompletionLate() {
-        assertEquals(Project.Status.COMPLETED_LATE, deriveProject(Project.Status.PLANNED, d(5), TODAY,
+    @Test void finishedMilestoneDueAfterEndDateButOnTimeIsCompleted() {
+        assertEquals(Project.Status.COMPLETED, deriveProject(Project.Status.PLANNED, d(5), null, TODAY,
                 List.of(f(Milestone.Status.COMPLETED, d(20), TODAY))));
     }
 
+    @Test void finishedEarlyAgainstAShortenedEndDateIsCompletedEarly() {
+        // Last milestone was due d(10) but finished d(-3); the end date was pulled in to d(-3) from an original d(30).
+        assertEquals(Project.Status.COMPLETED_EARLY, deriveProject(Project.Status.IN_PROGRESS, d(-3), d(30), TODAY,
+                List.of(f(Milestone.Status.COMPLETED, d(10), d(-3)))));
+    }
+
+    @Test void finishedAfterEndDateIsCompletedLateEvenWhenEndDateWasShortened() {
+        assertEquals(Project.Status.COMPLETED_LATE, deriveProject(Project.Status.IN_PROGRESS, d(-5), d(30), TODAY,
+                List.of(f(COMPLETED_LATE, d(-5), d(-1)))));
+    }
+
+    @Test void unfinishedMilestoneDueAfterEndDateStillDelays() {
+        assertEquals(Project.Status.DELAYED, deriveProject(Project.Status.PLANNED, d(30), null, TODAY,
+                List.of(f(Milestone.Status.COMPLETED, d(-5), d(-6)), f(PENDING, d(40), null))));
+    }
+
+    @Test void endDateEqualToOriginalIsPlainCompleted() {
+        assertEquals(Project.Status.COMPLETED, deriveProject(Project.Status.IN_PROGRESS, d(-1), d(-1), TODAY,
+                List.of(f(Milestone.Status.COMPLETED, d(-10), d(-12)))));
+    }
+
+    @Test void earlyFinishDatedTodayIsCompletedEarly() {
+        // Every milestone was due before today, so "the plan reaches the end date" can't be what makes it finished.
+        assertEquals(Project.Status.COMPLETED_EARLY, deriveProject(Project.Status.IN_PROGRESS, TODAY, d(30), TODAY,
+                List.of(f(Milestone.Status.COMPLETED, d(-5), d(-6)))));
+    }
+
+    @Test void completedEarlyNeedsReviewLikeCompleted() {
+        assertTrue(StatusDeriver.projectNeedsReview(Project.Status.COMPLETED_EARLY, true));
+    }
+
     @Test void completedProjectNeverShowsDelayedEvenPastEndDate() {
-        assertEquals(Project.Status.COMPLETED_LATE, deriveProject(Project.Status.PLANNED, d(-30), TODAY,
+        assertEquals(Project.Status.COMPLETED_LATE, deriveProject(Project.Status.PLANNED, d(-30), null, TODAY,
                 List.of(f(Milestone.Status.COMPLETED, d(-30), d(-1)))));
     }
 
     @Test void anyOverdueIsDelayed() {
-        assertEquals(Project.Status.DELAYED, deriveProject(Project.Status.PLANNED, d(60), TODAY,
+        assertEquals(Project.Status.DELAYED, deriveProject(Project.Status.PLANNED, d(60), null, TODAY,
                 List.of(f(Milestone.Status.COMPLETED, d(-10), d(-12)), f(OVERDUE, d(-1), null), f(PENDING, d(60), null))));
     }
 
     @Test void pastEndDateAndNotDoneIsDelayed() {
-        assertEquals(Project.Status.DELAYED, deriveProject(Project.Status.PLANNED, d(-1), TODAY,
+        assertEquals(Project.Status.DELAYED, deriveProject(Project.Status.PLANNED, d(-1), null, TODAY,
                 List.of(f(PENDING, d(-1), null))));
     }
 
     @Test void milestoneDueAfterEndDateIsDelayedNow() {
-        assertEquals(Project.Status.DELAYED, deriveProject(Project.Status.PLANNED, d(30), TODAY,
+        assertEquals(Project.Status.DELAYED, deriveProject(Project.Status.PLANNED, d(30), null, TODAY,
                 List.of(f(PENDING, d(40), null))));
     }
 
     @Test void recoveredProjectIsInProgress() {
-        assertEquals(Project.Status.IN_PROGRESS, deriveProject(Project.Status.DELAYED, d(30), TODAY,
+        assertEquals(Project.Status.IN_PROGRESS, deriveProject(Project.Status.DELAYED, d(30), null, TODAY,
                 List.of(f(COMPLETED_LATE, d(-5), TODAY), f(PENDING, d(30), null))));
     }
 
     @Test void startedIsInProgress() {
-        assertEquals(Project.Status.IN_PROGRESS, deriveProject(Project.Status.PLANNED, d(30), TODAY,
+        assertEquals(Project.Status.IN_PROGRESS, deriveProject(Project.Status.PLANNED, d(30), null, TODAY,
                 List.of(f(IN_PROGRESS, d(10), null), f(PENDING, d(30), null))));
     }
 
     @Test void nothingStartedIsPlanned() {
-        assertEquals(Project.Status.PLANNED, deriveProject(Project.Status.IN_PROGRESS, d(30), TODAY,
+        assertEquals(Project.Status.PLANNED, deriveProject(Project.Status.IN_PROGRESS, d(30), null, TODAY,
                 List.of(f(PENDING, d(10), null), f(PENDING, d(30), null))));
     }
 
     @Test void nullEndDateIgnoresEndDateRules() {
-        assertEquals(Project.Status.COMPLETED, deriveProject(Project.Status.PLANNED, null, TODAY,
+        assertEquals(Project.Status.COMPLETED, deriveProject(Project.Status.PLANNED, null, null, TODAY,
                 List.of(f(Milestone.Status.COMPLETED, d(-5), d(-6)))));
-        assertEquals(Project.Status.PLANNED, deriveProject(Project.Status.PLANNED, null, TODAY,
+        assertEquals(Project.Status.PLANNED, deriveProject(Project.Status.PLANNED, null, null, TODAY,
                 List.of(f(PENDING, d(5), null))));
     }
 

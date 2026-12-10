@@ -40,6 +40,9 @@ public class Project {
     @Column(name = "geocode_status", nullable = false)
     private GeocodeStatus geocodeStatus = GeocodeStatus.PENDING;
     private BigDecimal budget;
+    /** Set when an early finish is approved: what the project actually cost, shown beside the budget. */
+    @Column(name = "amount_spent")
+    private BigDecimal amountSpent;
     @Column(name = "cancel_reason", columnDefinition = "TEXT")
     private String cancelReason;
     @OneToMany(mappedBy = "project", cascade = CascadeType.ALL, orphanRemoval = true)
@@ -56,7 +59,7 @@ public class Project {
 
 
     public enum Status {
-        PLANNED, IN_PROGRESS, DELAYED, COMPLETED, COMPLETED_LATE, CANCELLED
+        PLANNED, IN_PROGRESS, DELAYED, COMPLETED, COMPLETED_EARLY, COMPLETED_LATE, CANCELLED
     }
 
     /** Tracks whether {@link #location} has been turned into map coordinates yet. */
@@ -114,6 +117,14 @@ public class Project {
 
     public GeocodeStatus getGeocodeStatus() {
         return this.geocodeStatus;
+    }
+
+    public BigDecimal getAmountSpent() {
+        return this.amountSpent;
+    }
+
+    public void setAmountSpent(final BigDecimal amountSpent) {
+        this.amountSpent = amountSpent;
     }
 
     public BigDecimal getBudget() {

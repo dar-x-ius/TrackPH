@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import ph.trackph.milestone.dto.request.MilestoneRequest;
+import ph.trackph.milestone.dto.request.EndDateChangeRequest;
 import ph.trackph.milestone.dto.request.ProjectRequest;
 import ph.trackph.milestone.dto.response.MilestoneResponse;
 import ph.trackph.milestone.dto.response.ProjectResponse;
@@ -46,6 +47,7 @@ class StatusWiringTest {
     @Autowired AttachmentService attachmentService;
     @Autowired StatusService statusService;
     @Autowired ProjectService projectService;
+    @Autowired EndDateRequestService endDateRequestService;
     @Autowired StatusBackfillRunner backfillRunner;
     @Autowired ph.trackph.milestone.scheduler.AlertScheduler alertScheduler;
     @Autowired AlertRepository alertRepository;
@@ -74,6 +76,12 @@ class StatusWiringTest {
         u.setPasswordHash("not-a-real-hash");
         u.setRole(User.Role.AGENCY);
         u.setFullName("Test Agency");
+        return userRepository.save(u);
+    }
+
+    private User admin() {
+        User u = agency();
+        u.setRole(User.Role.ADMIN);
         return userRepository.save(u);
     }
 
@@ -177,12 +185,21 @@ class StatusWiringTest {
         assertEquals(end, created.originalEndDate());
         assertFalse(created.endDateExtended());
 
-        ProjectResponse extended = projectService.update(created.id(), request("P", end.plusDays(30)), agency.getId(), false);
+        // A set end date only moves through a request now; an admin's is applied at once.
+        User admin = admin();
+        endDateRequestService.request(created.id(), new EndDateChangeRequest(end.plusDays(30), "Rain delay", null), admin.getId(), true);
+        ProjectResponse extended = projectService.findById(created.id());
         assertEquals(end, extended.originalEndDate());
         assertEquals(end.plusDays(30), extended.endDate());
         assertTrue(extended.endDateExtended());
 
-        ProjectResponse shortened = projectService.update(created.id(), request("P", end.minusDays(5)), agency.getId(), false);
+        // Pulling the date in is an early finish, which needs every milestone done and an amount spent.
+        Milestone done = milestone(projectRepository.findById(created.id()).orElseThrow(), 10, 1);
+        done.setStatus(Milestone.Status.COMPLETED);
+        done.setCompletedDate(LocalDate.now().minusDays(1));
+        milestoneRepository.save(done);
+        endDateRequestService.request(created.id(), new EndDateChangeRequest(LocalDate.now(), "Finished early", new java.math.BigDecimal("100")), admin.getId(), true);
+        ProjectResponse shortened = projectService.findById(created.id());
         assertEquals(end, shortened.originalEndDate());
         assertFalse(shortened.endDateExtended());
     }
@@ -209,9 +226,9 @@ class StatusWiringTest {
         statusService.refreshProject(p.getId());
         assertEquals(Project.Status.DELAYED, projectRepository.findById(p.getId()).orElseThrow().getStatus());
 
-        ProjectResponse updated = projectService.update(p.getId(), request(p.getName(), LocalDate.now().plusDays(30)), agency.getId(), false);
+        endDateRequestService.request(p.getId(), new EndDateChangeRequest(LocalDate.now().plusDays(30), "Extended", null), admin().getId(), true);
 
-        assertEquals("PLANNED", updated.status());
+        assertEquals("PLANNED", projectService.findById(p.getId()).status());
     }
 
     @Test
