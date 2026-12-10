@@ -72,6 +72,12 @@
 </div>
 
 <script>
+    // Highlights the nav link for the section you're in, so /projects/30 still marks Projects.
+    document.querySelectorAll('.navbar-links a').forEach(a => {
+        const href = a.getAttribute('href');
+        if (location.pathname === href || location.pathname.startsWith(href + '/')) a.setAttribute('aria-current', 'page');
+    });
+
     function toggleNavMenu() {
         const open = document.querySelector('.navbar').classList.toggle('nav-open');
         document.getElementById('nav-toggle-btn').setAttribute('aria-expanded', open ? 'true' : 'false');

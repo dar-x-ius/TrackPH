@@ -188,6 +188,13 @@ a:hover { color: var(--primary-dark); text-decoration: underline; }
 }
 
 .navbar-links a:hover { color: #fff; text-decoration: none; }
+/* The section you're in (set by layout.html from the URL): brighter, bolder, with a bar under it,
+   so it doesn't rely on the colour change alone. */
+.navbar-links a[aria-current="page"] { position: relative; color: #fff; font-weight: 700; }
+.navbar-links a[aria-current="page"]::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: -6px;
+    height: 3px; border-radius: 2px; background: #fff;
+}
 
 /* Right-hand cluster: signed-in identity, sign in/out, theme toggle — always pinned right */
 .navbar-right {
@@ -283,6 +290,10 @@ a:hover { color: var(--primary-dark); text-decoration: underline; }
     .navbar.nav-open .navbar-user-list { flex-direction: column; align-items: stretch; gap: 0.5rem; }
     .navbar.nav-open .navbar-links a,
     .navbar.nav-open .nav-action { padding: 0.6rem 0.5rem; }
+    /* 44px: the minimum comfortable touch target in the collapsed (phone-sized) menu. */
+    .navbar.nav-open .navbar-links a { display: flex; align-items: center; min-height: 44px; border-radius: var(--radius-sm); }
+    .navbar.nav-open .navbar-links a[aria-current="page"] { background: rgba(255, 255, 255, 0.18); }
+    .navbar.nav-open .navbar-links a[aria-current="page"]::after { display: none; }
 }
 
 .nav-badge {
