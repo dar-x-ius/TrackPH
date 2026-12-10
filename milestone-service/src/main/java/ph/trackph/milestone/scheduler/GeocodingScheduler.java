@@ -29,7 +29,7 @@ public class GeocodingScheduler {
     /**
      * Not @Transactional: the throttling sleep between calls would otherwise hold a DB
      * transaction (and connection) open for the whole batch. Geocoding happens first with no
-     * transaction open, then the results are saved in one short, separate write.
+     * transaction open, then each result is saved as its own short write that touches only the geocode columns.
      */
     @Scheduled(fixedRate = 60_000)
     public void geocodePendingProjects() {
@@ -40,18 +40,14 @@ public class GeocodingScheduler {
         for (int i = 0; i < pending.size(); i++) {
             Project project = pending.get(i);
             Optional<GeocodingService.Coordinates> coords = geocodingService.geocode(project.getLocation());
-            if (coords.isPresent()) {
-                project.setLatitude(coords.get().latitude());
-                project.setLongitude(coords.get().longitude());
-                project.setGeocodeStatus(Project.GeocodeStatus.DONE);
-            } else {
-                project.setGeocodeStatus(Project.GeocodeStatus.FAILED);
-            }
+            projectRepository.saveGeocode(project.getId(), project.getLocation(),
+                    coords.map(GeocodingService.Coordinates::latitude).orElse(null),
+                    coords.map(GeocodingService.Coordinates::longitude).orElse(null),
+                    coords.isPresent() ? Project.GeocodeStatus.DONE : Project.GeocodeStatus.FAILED);
             if (i < pending.size() - 1) {
                 sleepThrottle();
             }
         }
-        projectRepository.saveAll(pending);
         log.info("Geocoded {} project(s)", pending.size());
     }
 

@@ -131,5 +131,5 @@ One decision that wasn't in the original spec: the claim moved from the mileston
 
 Checked against a throwaway MySQL schema (V1 to V16 ran, Hibernate validation passed, the seeded rejection turned the road survey milestone OVERDUE). Not done: votes on proofs of an archived project don't get rechecked if the votes-needed number changes while the project is archived. They catch up on the next vote, but not when the project is restored.
 
-Found while testing, not fixed: `GeocodingScheduler` loads projects, waits on Nominatim, then saves the whole rows back. A status that changed in between gets overwritten with the old one until the next refresh. It showed up on a fresh seed as a project reading `*IN_PROGRESS` instead of DELAYED.
+Found while testing, then fixed: `GeocodingScheduler` loaded projects, waited on Nominatim, then saved the whole rows back, so a status written in between got overwritten with the old one until the next refresh. It showed up on a fresh seed as a project reading `*IN_PROGRESS` instead of DELAYED. It now writes only the geocode columns, and drops the result if the address changed or a manual pin landed during the lookup (`GeocodingSchedulerTest`).
 
