@@ -56,6 +56,9 @@ class StatusWiringTest {
     @Autowired MilestoneRepository milestoneRepository;
     @Autowired AttachmentRepository attachmentRepository;
     @Autowired EntityManager entityManager;
+    @Autowired AlertService alertService;
+    @Autowired ph.trackph.milestone.repository.AuditLogRepository auditLogRepository;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
     @BeforeEach
     void bindRequest() {
@@ -239,7 +242,7 @@ class StatusWiringTest {
         MockMultipartFile file = new MockMultipartFile("file", "proof.pdf", "application/pdf", new byte[]{1});
 
         assertThrows(IllegalArgumentException.class,
-                () -> attachmentService.upload(m.getId(), file, null, agency.getId(), false));
+                () -> attachmentService.upload(m.getId(), file, null, null, agency.getId(), false));
         assertEquals(0, attachmentRepository.countByMilestoneId(m.getId()));
     }
 
@@ -477,5 +480,101 @@ class StatusWiringTest {
         entityManager.flush();
         entityManager.clear();
         assertEquals(Project.Status.IN_PROGRESS, projectRepository.findById(p.getId()).orElseThrow().getStatus());
+    }
+
+    @Test
+    void milestonePinIsOptionalSurvivesAReportAndCanBeRemoved() {
+        User agency = agency();
+        Project p = project(agency);
+        LocalDate due = LocalDate.now().plusDays(10);
+        MilestoneResponse created = milestoneService.create(p.getId(),
+                new MilestoneRequest("Stretch 2", null, due, 1, 14.6, 121.0, null), agency.getId(), false);
+        assertEquals(14.6, created.latitude());
+
+        // The report form doesn't send a pin, so it mustn't wipe the one that's there.
+        MilestoneResponse reported = milestoneService.submitReport(created.id(), new MilestoneRequest("Stretch 2", "notes", due, 1), agency.getId(), false);
+        assertEquals(121.0, reported.longitude());
+
+        MilestoneResponse cleared = milestoneService.update(created.id(), new MilestoneRequest("Stretch 2", null, due, 1, null, null, true), agency.getId(), false);
+        assertNull(cleared.latitude());
+        assertThrows(IllegalArgumentException.class, () -> milestoneService.update(created.id(),
+                new MilestoneRequest("Stretch 2", null, due, 1, 14.6, null, null), agency.getId(), false));
+    }
+
+    @Test
+    void cancellingTwiceIsRefusedAndKeepsTheFirstReason() {
+        User agency = agency();
+        Project p = project(agency);
+        projectService.cancel(p.getId(), "Funds pulled", agency.getId(), false);
+
+        assertThrows(IllegalArgumentException.class, () -> projectService.cancel(p.getId(), "Another reason", agency.getId(), false));
+        assertEquals("Funds pulled", projectRepository.findById(p.getId()).orElseThrow().getCancelReason());
+    }
+
+    @Test
+    void quietRecalculationLeavesAnAuditRowForEachStatusItChanges() {
+        User agency = agency();
+        Project p = project(agency);
+        Milestone m = milestone(p, 10, 1);
+        // An old hand-typed COMPLETED with no proof behind it, the case the startup check exists for.
+        m.setStatus(Milestone.Status.COMPLETED);
+        m.setCompletedDate(LocalDate.now().minusDays(1));
+        milestoneRepository.save(m);
+        entityManager.flush();
+
+        statusService.refreshAllQuietly();
+        entityManager.flush();
+
+        var rows = auditLogRepository.findByEntityTypeAndEntityId("Milestone", m.getId(), org.springframework.data.domain.Pageable.unpaged()).getContent();
+        var row = rows.stream().filter(r -> StatusService.CATCH_UP_ACTION.equals(r.getAction())).findFirst().orElseThrow();
+        assertNull(row.getUser());
+        assertTrue(row.getDetails().contains("\"before\":{\"status\":\"COMPLETED\""), row.getDetails());
+        assertTrue(row.getDetails().contains("\"after\":{\"status\":\"PENDING\""), row.getDetails());
+    }
+
+    @Test
+    void alertsOnAnArchivedProjectSaySoInsteadOfLinkingToA404() {
+        User agency = agency();
+        Project p = project(agency);
+        alertService.createAlert(p, null, ph.trackph.milestone.model.Alert.AlertType.STATUS_CHANGE, "test alert", ph.trackph.milestone.model.Alert.Severity.LOW);
+        projectService.delete(p.getId(), agency.getId(), false);
+        entityManager.flush();
+        entityManager.clear();
+
+        var mine = alertService.findAll(org.springframework.data.domain.PageRequest.of(0, 500)).getContent().stream()
+                .filter(a -> a.projectId().equals(p.getId())).toList();
+        assertFalse(mine.isEmpty());
+        assertTrue(mine.stream().allMatch(ph.trackph.milestone.dto.response.AlertResponse::projectArchived));
+    }
+
+    /**
+     * Flyway is off in the dev profile, so V14 never runs in tests. Its schema changes are plain column adds that
+     * Hibernate validates on a real database anyway; the part worth checking is the data backfill, so this runs
+     * V14's own UPDATE statements against rows set up the way a phase 1 database looked.
+     */
+    @Test
+    void v14BackfillsClaimsFromLiveProofsAndTheOriginalEndDate() throws Exception {
+        User agency = agency();
+        Project p = project(agency);
+        Milestone withProof = milestone(p, 10, 1);
+        Milestone onlyDeletedProof = milestone(p, 20, 2);
+        attach(withProof, agency);
+        Attachment gone = attach(onlyDeletedProof, agency);
+        entityManager.flush();
+        jdbcTemplate.update("UPDATE milestone_attachments SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", gone.getId());
+        jdbcTemplate.update("UPDATE milestones SET claim = NULL WHERE project_id = ?", p.getId());
+        jdbcTemplate.update("UPDATE projects SET original_end_date = NULL WHERE id = ?", p.getId());
+
+        String sql = new String(new org.springframework.core.io.ClassPathResource("db/migration/V14__claimed_status_and_original_end_date.sql")
+                .getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        int ran = 0;
+        for (String statement : sql.replaceAll("(?m)^--.*$", "").split(";")) {
+            if (statement.strip().startsWith("UPDATE")) { jdbcTemplate.update(statement.strip()); ran++; }
+        }
+        assertEquals(2, ran, "V14's backfill statements changed; update this test");
+
+        assertEquals("COMPLETED", jdbcTemplate.queryForObject("SELECT claim FROM milestones WHERE id = ?", String.class, withProof.getId()));
+        assertNull(jdbcTemplate.queryForObject("SELECT claim FROM milestones WHERE id = ?", String.class, onlyDeletedProof.getId()));
+        assertEquals(p.getEndDate(), jdbcTemplate.queryForObject("SELECT original_end_date FROM projects WHERE id = ?", LocalDate.class, p.getId()));
     }
 }

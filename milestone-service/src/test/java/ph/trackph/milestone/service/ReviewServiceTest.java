@@ -37,6 +37,14 @@ class ReviewServiceTest {
     @Autowired MilestoneRepository milestoneRepository;
     @Autowired AttachmentRepository attachmentRepository;
     @Autowired EntityManager entityManager;
+    @Autowired ProjectService projectService;
+    @Autowired ProofCategoryService proofCategoryService;
+    @Autowired ph.trackph.milestone.repository.ProofCategoryRepository proofCategoryRepository;
+
+    /** The dev profile has no Flyway, so no seeded categories: each test makes what it needs. */
+    private Long category(ph.trackph.milestone.model.ProofCategory.Kind kind) {
+        return proofCategoryService.create("Test category " + UUID.randomUUID().toString().substring(0, 8), kind).id();
+    }
 
     @BeforeEach
     void bindRequest() {
@@ -76,7 +84,7 @@ class ReviewServiceTest {
 
     private Long upload(Milestone m, User agency, Milestone.Claim claim, byte[] content) throws Exception {
         MockMultipartFile file = new MockMultipartFile("file", "proof.pdf", "application/pdf", content);
-        return attachmentService.upload(m.getId(), file, claim, agency.getId(), false).id();
+        return attachmentService.upload(m.getId(), file, claim, category(ph.trackph.milestone.model.ProofCategory.Kind.ANY), agency.getId(), false).id();
     }
 
     private Milestone reload(Milestone m) {
@@ -138,7 +146,7 @@ class ReviewServiceTest {
         User admin = user(User.Role.ADMIN, null);
         Milestone m = milestone(owner, 30);
         MockMultipartFile file = new MockMultipartFile("file", "proof.pdf", "application/pdf", new byte[]{1});
-        Long proof = attachmentService.upload(m.getId(), file, Milestone.Claim.COMPLETED, admin.getId(), true).id();
+        Long proof = attachmentService.upload(m.getId(), file, Milestone.Claim.COMPLETED, category(ph.trackph.milestone.model.ProofCategory.Kind.ANY), admin.getId(), true).id();
 
         assertThrows(UnauthorizedException.class, () -> reviewService.vote(m.getId(), proof, admin.getId(), true, null));
     }
@@ -215,5 +223,104 @@ class ReviewServiceTest {
         assertTrue(refused.getMessage().contains("verified"));
         attachmentService.delete(m.getId(), proof, admin.getId(), true);
     }
-}
 
+    @Test
+    void uploadNeedsACategoryThatIsntHidden() {
+        User agency = user(User.Role.AGENCY, "Agency A");
+        Milestone m = milestone(agency, 30);
+        MockMultipartFile file = new MockMultipartFile("file", "proof.pdf", "application/pdf", new byte[]{1});
+        Long hidden = category(ph.trackph.milestone.model.ProofCategory.Kind.ANY);
+        proofCategoryService.update(hidden, null, null, true);
+
+        assertThrows(IllegalArgumentException.class, () -> attachmentService.upload(m.getId(), file, Milestone.Claim.COMPLETED, null, agency.getId(), false));
+        assertThrows(IllegalArgumentException.class, () -> attachmentService.upload(m.getId(), file, Milestone.Claim.COMPLETED, hidden, agency.getId(), false));
+        assertThrows(IllegalArgumentException.class, () -> attachmentService.upload(m.getId(), file, Milestone.Claim.COMPLETED, 999_999L, agency.getId(), false));
+        assertEquals(0, attachmentRepository.countByMilestoneId(m.getId()));
+    }
+
+    @Test
+    void queueFlagsAPhotoCategoryHoldingAPdf() throws Exception {
+        User agency = user(User.Role.AGENCY, "Agency A");
+        User reviewer = user(User.Role.REVIEWER, null);
+        Milestone m = milestone(agency, 30);
+        MockMultipartFile pdf = new MockMultipartFile("file", "proof.pdf", "application/pdf", new byte[]{7});
+        Long proof = attachmentService.upload(m.getId(), pdf, Milestone.Claim.IN_PROGRESS, category(ph.trackph.milestone.model.ProofCategory.Kind.IMAGE), agency.getId(), false).id();
+        entityManager.flush();
+
+        var row = reviewService.queue(reviewer.getId()).stream().filter(i -> i.attachmentId().equals(proof)).findFirst().orElseThrow();
+        assertTrue(row.flags().stream().anyMatch(f -> f.contains("but the file is a document")), row.flags().toString());
+    }
+
+    @Test
+    void hidingACategoryKeepsTheLabelOnProofsThatUseIt() throws Exception {
+        User agency = user(User.Role.AGENCY, "Agency A");
+        Milestone m = milestone(agency, 30);
+        Long cat = category(ph.trackph.milestone.model.ProofCategory.Kind.ANY);
+        String name = proofCategoryRepository.findById(cat).orElseThrow().getName();
+        MockMultipartFile file = new MockMultipartFile("file", "proof.pdf", "application/pdf", new byte[]{3});
+        Long proof = attachmentService.upload(m.getId(), file, Milestone.Claim.IN_PROGRESS, cat, agency.getId(), false).id();
+
+        proofCategoryService.update(cat, null, null, true);
+        entityManager.flush();
+        entityManager.clear();
+
+        var view = reviewService.findByMilestone(m.getId(), null).stream().filter(a -> a.id().equals(proof)).findFirst().orElseThrow();
+        assertEquals(name, view.category());
+        assertTrue(proofCategoryService.findVisible().stream().noneMatch(c -> c.id().equals(cat)));
+    }
+
+    @Test
+    void renamingACategoryIsAuditedWithBeforeAndAfter() {
+        Long cat = category(ph.trackph.milestone.model.ProofCategory.Kind.ANY);
+        String oldName = proofCategoryRepository.findById(cat).orElseThrow().getName();
+
+        proofCategoryService.update(cat, "Renamed label", null, null);
+
+        Object details = ((ServletRequestAttributes) RequestContextHolder.currentRequestAttributes()).getRequest().getAttribute("auditDetails");
+        assertTrue(String.valueOf(details).contains(oldName), String.valueOf(details));
+        assertTrue(String.valueOf(details).contains("Renamed label"), String.valueOf(details));
+    }
+
+    @Test
+    void uncategorizedIsReservedAndProofsWithoutACategoryShowIt() {
+        assertThrows(IllegalArgumentException.class, () -> proofCategoryService.create("uncategorized", null));
+        User agency = user(User.Role.AGENCY, "Agency A");
+        Milestone m = milestone(agency, 30);
+        Attachment old = new Attachment();
+        old.setMilestone(m);
+        old.setUploadedBy(agency);
+        old.setOriginalFilename("old.pdf");
+        old.setStoredFilename(UUID.randomUUID() + ".pdf");
+        old.setContentType("application/pdf");
+        old.setFileSize(1);
+        attachmentRepository.save(old);
+
+        assertEquals("Uncategorized", ph.trackph.milestone.dto.response.AttachmentResponse.from(old).category());
+    }
+
+    @Test
+    void restoringAProjectRechecksVotesAgainstTheCurrentThreshold() throws Exception {
+        User agency = user(User.Role.AGENCY, "Agency A");
+        User reviewer = user(User.Role.REVIEWER, null);
+        Milestone m = milestone(agency, 30);
+        Long proof = upload(m, agency, Milestone.Claim.IN_PROGRESS, new byte[]{9});
+        reviewService.setMinVotes(1);
+        reviewService.vote(m.getId(), proof, reviewer.getId(), true, null);
+        assertEquals(Attachment.ReviewState.VERIFIED, attachmentRepository.findById(proof).orElseThrow().getReviewState());
+
+        Long projectId = m.getProject().getId();
+        entityManager.flush();
+        entityManager.clear(); // each step is its own request in real use; a stale milestone would archive no proofs
+        projectService.delete(projectId, agency.getId(), false);
+        entityManager.flush();
+        entityManager.clear();
+        reviewService.setMinVotes(2); // skips the archived proof
+        entityManager.flush();
+        entityManager.clear();
+        projectService.restore(projectId);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertEquals(Attachment.ReviewState.UNREVIEWED, attachmentRepository.findById(proof).orElseThrow().getReviewState());
+    }
+}

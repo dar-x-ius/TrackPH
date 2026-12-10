@@ -9,6 +9,8 @@ import ph.trackph.milestone.exception.ResourceNotFoundException;
 import ph.trackph.milestone.exception.UnauthorizedException;
 import ph.trackph.milestone.model.Attachment;
 import ph.trackph.milestone.model.Milestone;
+import ph.trackph.milestone.model.ProofCategory;
+import ph.trackph.milestone.repository.ProofCategoryRepository;
 import ph.trackph.milestone.model.User;
 import ph.trackph.milestone.repository.AttachmentRepository;
 import ph.trackph.milestone.repository.MilestoneRepository;
@@ -36,22 +38,30 @@ public class AttachmentService {
     private final JdbcTemplate jdbcTemplate;
     private final StatusService statusService;
     private final ReviewService reviewService;
+    private final ProofCategoryRepository proofCategoryRepository;
 
     public record FileDownload(byte[] content, String contentType, String filename) {
     }
 
     /** What the public audit log may show of a proof. The file name is left out on purpose: proofs can hold sensitive details. */
-    record AuditView(Long id, Long milestoneId, String contentType, long fileSize, String uploadedByUsername, LocalDateTime createdAt) {
+    // category is kept as it read at the time, so a later rename of the category can't change what the record shows.
+    record AuditView(Long id, Long milestoneId, String category, String contentType, long fileSize, String uploadedByUsername, LocalDateTime createdAt) {
         static AuditView of(AttachmentResponse r) {
-            return new AuditView(r.id(), r.milestoneId(), r.contentType(), r.fileSize(), r.uploadedByUsername(), r.createdAt());
+            return new AuditView(r.id(), r.milestoneId(), r.category(), r.contentType(), r.fileSize(), r.uploadedByUsername(), r.createdAt());
         }
     }
 
     @Transactional
-    public AttachmentResponse upload(Long milestoneId, MultipartFile file, Milestone.Claim claim, Long uploaderId, boolean uploaderIsAdmin) throws IOException {
+    public AttachmentResponse upload(Long milestoneId, MultipartFile file, Milestone.Claim claim, Long categoryId, Long uploaderId, boolean uploaderIsAdmin) throws IOException {
         if (claim == null) {
             throw new IllegalArgumentException("Choose a status for this proof: IN_PROGRESS or COMPLETED");
         }
+        if (categoryId == null) {
+            throw new IllegalArgumentException("Choose what kind of proof this is");
+        }
+        // Checked here, not only in the dropdown: a hidden category is retired and shouldn't gain new proofs.
+        ProofCategory category = proofCategoryRepository.findById(categoryId).filter(c -> !c.isHidden())
+                .orElseThrow(() -> new IllegalArgumentException("That proof category isn't available. Pick one from the list."));
         if (file.isEmpty()) {
             throw new IllegalArgumentException("Attached file is empty");
         }
@@ -75,6 +85,7 @@ public class AttachmentService {
         attachment.setContentType(file.getContentType());
         attachment.setFileSize(file.getSize());
         attachment.setClaim(claim);
+        attachment.setCategory(category);
         attachment.setSha256(sha256(file));
         AttachmentResponse created = AttachmentResponse.from(attachmentRepository.save(attachment));
         statusService.refreshMilestone(milestoneId);
@@ -154,9 +165,10 @@ public class AttachmentService {
         return originalFilename.substring(originalFilename.lastIndexOf('.') + 1).toLowerCase();
     }
 
-    public AttachmentService(final AttachmentRepository attachmentRepository, final MilestoneRepository milestoneRepository, final UserRepository userRepository, final FileStorageService fileStorageService, final AuditContext auditContext, final JdbcTemplate jdbcTemplate, final StatusService statusService, final ReviewService reviewService) {
+    public AttachmentService(final AttachmentRepository attachmentRepository, final MilestoneRepository milestoneRepository, final UserRepository userRepository, final FileStorageService fileStorageService, final AuditContext auditContext, final JdbcTemplate jdbcTemplate, final StatusService statusService, final ReviewService reviewService, final ProofCategoryRepository proofCategoryRepository) {
         this.statusService = statusService;
         this.reviewService = reviewService;
+        this.proofCategoryRepository = proofCategoryRepository;
         this.attachmentRepository = attachmentRepository;
         this.milestoneRepository = milestoneRepository;
         this.userRepository = userRepository;

@@ -13,6 +13,8 @@ spring:
     properties:
       hibernate:
         dialect: org.hibernate.dialect.MySQLDialect
+        # Loads lazy collections (a milestone's proofs, for needsReview) 50 owners at a time instead of one query each.
+        default_batch_fetch_size: 50
         format_sql: true
   flyway:
     enabled: true

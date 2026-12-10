@@ -72,6 +72,8 @@
                 const a = parsed.after, b = parsed.before;
                 const word = v => v.upvote ? 'approved' : 'rejected';
                 label = b ? `Changed vote on proof #${a.attachmentId} from ${word(b)} to ${word(a)}` : `Voted ${word(a)} on proof #${a.attachmentId}`;
+            } else if (log.action === 'SYSTEM status recalculated') {
+                label = `Status recalculated: Milestone #${log.entityId} went from ${esc(parsed?.before?.status)} to ${esc(parsed?.after?.status)}`;
             } else if (log.entityType === 'EndDateRequest' && parsed?.after) {
                 const a = parsed.after;
                 const move = `${esc(a.oldEndDate)} to ${esc(a.newEndDate)}`;
@@ -164,7 +166,7 @@
                 return `
                 <tr>
                     <td class="text-sm text-muted">${new Date(l.createdAt).toLocaleString()}</td>
-                    <td>${l.username ?? '—'}</td>
+                    <td>${l.username ?? (l.action.startsWith('SYSTEM ') ? 'System' : '—')}</td>
                     <td class="text-sm">${renderAction(l)}</td>
                     <td class="text-sm">${link ? `<a href="${link}">${entityCell}</a>` : entityCell}</td>
                     <td>${renderChanges(l.details)}</td>

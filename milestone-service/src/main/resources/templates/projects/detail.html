@@ -11,6 +11,8 @@
         .proj-facts dt { color: var(--text-muted); font-weight: 500; }
         .proj-facts dd { margin: 0; overflow-wrap: anywhere; }
         .proj-map { height: 220px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface-raised); overflow: hidden; }
+        .ms-pin-map { height: 220px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface-raised); overflow: hidden; }
+        .leaflet-marker-icon.ms-pin-icon { background: var(--primary); color: #fff; border: 2px solid #fff; border-radius: 50%; font: 700 12px/20px system-ui, sans-serif; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
         .proj-map-empty { display: flex; align-items: center; justify-content: center; padding: 1rem; text-align: center; color: var(--text-muted); font-size: 0.9rem; }
         #project-header:not(.editing) .edit-only, #project-header.editing .view-only { display: none !important; }
         #project-header.editing { outline: 2px dashed var(--border); outline-offset: 0.5rem; border-radius: var(--radius); }
@@ -176,6 +178,12 @@
                 <input type="number" id="ms-sequenceOrder" class="form-control" value="0"/>
             </div>
         </div>
+        <div class="form-group">
+            <span class="form-label" id="ms-pin-new-label">Pin on the map (optional)</span>
+            <p class="proof-meta mt-0 mb-2">Only for long projects where this stretch of work is away from the project pin. Click the map to drop a pin, drag it to adjust.</p>
+            <div id="ms-pin-new" class="ms-pin-map" role="region" aria-labelledby="ms-pin-new-label"></div>
+            <button type="button" class="btn btn-secondary btn-sm mt-2" onclick="clearMsPin('new')">Remove pin</button>
+        </div>
         <button type="submit" class="btn btn-primary btn-sm">Add</button>
         <button type="button" class="btn btn-secondary btn-sm" onclick="toggleAddMilestone()">Cancel</button>
     </form>
@@ -261,7 +269,26 @@
                 projectMap = L.map(el, { scrollWheelZoom: false }).setView([p.latitude, p.longitude], 15);
                 TrackPHMaps.baseLayer().addTo(projectMap);
                 L.marker([p.latitude, p.longitude]).addTo(projectMap).bindPopup(esc(p.location ?? p.name));
+                drawMilestonePins();
             }).catch(() => TrackPHMaps.unavailable(el));
+        }
+
+        // Numbered pins for milestones that have their own spot, numbered like the timeline below.
+        let msPinLayer = null;
+        function drawMilestonePins() {
+            if (!projectMap || !lastMilestones || !window.L) return;
+            if (msPinLayer) msPinLayer.remove();
+            msPinLayer = L.layerGroup().addTo(projectMap);
+            const pts = [ [currentProject.latitude, currentProject.longitude] ]; // spaced: Thymeleaf reads [[...]] as an expression
+            lastMilestones.forEach((m, i) => {
+                if (m.latitude == null) return;
+                pts.push([m.latitude, m.longitude]);
+                L.marker([m.latitude, m.longitude], {
+                    icon: L.divIcon({ className: 'ms-pin-icon', html: String(i + 1), iconSize: [24, 24] }),
+                    title: `Milestone ${i + 1}: ${m.title}`
+                }).addTo(msPinLayer).bindPopup(`<strong>${i + 1}. ${esc(m.title)}</strong><br>${statusLabel(m.status, m.needsReview)} &middot; due ${fmtDate(m.dueDate)}`);
+            });
+            if (pts.length > 1) projectMap.fitBounds(pts, { padding: [24, 24], maxZoom: 15 });
         }
 
         /**
@@ -549,6 +576,7 @@
                         return;
                     }
                     showTimelineProgress(milestones);
+                    Object.keys(msPickers).filter(k => k !== 'new').forEach(k => { delete msPickers[k]; delete msPins[k]; });
                     container.innerHTML = milestones.map((m, i) => `
                         <div class="card milestone-item">
                             <div class="milestone-step">${i + 1}</div>
@@ -567,7 +595,7 @@
                                     <span id="ms-delete-locked-${m.id}" class="delete-locked" hidden>This milestone has a verified proof, so only an admin can delete it.</span>
                                     ` : ''}
                                 </div>
-                                <div class="milestone-meta">Due ${fmtDate(m.dueDate)}${m.completedDate ? ` &middot; Completed ${fmtDate(m.completedDate)}` : ''}</div>
+                                <div class="milestone-meta">Due ${fmtDate(m.dueDate)}${m.completedDate ? ` &middot; Completed ${fmtDate(m.completedDate)}` : ''}${m.latitude != null ? ` &middot; Pin ${i + 1} on the map` : ''}</div>
                                 ${m.description ? `<p class="milestone-desc">${esc(m.description)}</p>` : ''}
                                 ${canManageMilestones ? `
                                 <form id="edit-milestone-form-${m.id}" class="mt-3" style="display:none;" onsubmit="saveMilestone(event, ${m.id})">
@@ -589,6 +617,12 @@
                                             <input type="number" id="edit-ms-sequenceOrder-${m.id}" class="form-control"/>
                                         </div>
                                     </div>
+                                    <div class="form-group">
+            <span class="form-label" id="ms-pin-${m.id}-label">Pin on the map (optional)</span>
+            <p class="proof-meta mt-0 mb-2">Only for long projects where this stretch of work is away from the project pin. Click the map to drop a pin, drag it to adjust.</p>
+            <div id="ms-pin-${m.id}" class="ms-pin-map" role="region" aria-labelledby="ms-pin-${m.id}-label"></div>
+            <button type="button" class="btn btn-secondary btn-sm mt-2" onclick="clearMsPin(${m.id})">Remove pin</button>
+        </div>
                                     <button type="submit" class="btn btn-primary btn-sm">Save</button>
                                     <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEditMilestone(${m.id})">Cancel</button>
                                 </form>
@@ -607,6 +641,13 @@
                                             <input type="file" id="attach-file-${m.id}" class="form-control" style="width:auto;" required/>
                                         </div>
                                         <div class="form-group">
+                                            <label class="form-label" for="attach-category-${m.id}">Kind of proof</label>
+                                            <select id="attach-category-${m.id}" class="form-control" style="width:auto;" required>
+                                                <option value="">Choose&hellip;</option>
+                                                ${proofCategories.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}
+                                            </select>
+                                        </div>
+                                        <div class="form-group">
                                             <label class="form-label" for="attach-claim-${m.id}">This proof shows</label>
                                             <select id="attach-claim-${m.id}" class="form-control" style="width:auto;" required>
                                                 <option value="IN_PROGRESS">Work in progress</option>
@@ -623,6 +664,7 @@
                             </div>
                         </div>
                     `).join('');
+                    drawMilestonePins();
                     milestones.forEach(m => {
                         loadAttachments(m.id);
                         loadEditHistory('Milestone', m.id, `ms-edited-${m.id}`);
@@ -635,9 +677,31 @@
                 });
         }
 
+        // Pin state per form: {lat, lng} once picked, 'clear' after Remove pin, undefined = leave as it was.
+        // Pickers start lazily: Leaflet measures its box when created, and a hidden form has none.
+        const msPins = {}, msPickers = {};
+        function openMsPicker(key, initial) {
+            if (msPickers[key]) return;
+            const near = currentProject && currentProject.latitude != null ? { lat: currentProject.latitude, lng: currentProject.longitude } : null;
+            msPickers[key] = TrackPHMaps.initPinPicker(`ms-pin-${key}`, initial, (lat, lng) => { msPins[key] = { lat, lng }; }, near);
+        }
+        function clearMsPin(key) {
+            msPins[key] = 'clear';
+            msPickers[key]?.then(p => p && p.clear());
+        }
+        function pinFields(key) {
+            const pin = msPins[key];
+            if (pin === 'clear') return { clearPin: true };
+            return pin ? { latitude: pin.lat, longitude: pin.lng } : {};
+        }
+
         function toggleEditMilestone(id) {
             const form = document.getElementById(`edit-milestone-form-${id}`);
             form.style.display = form.style.display === 'none' ? 'block' : 'none';
+            if (form.style.display === 'block') {
+                const m = lastMilestones.find(x => x.id === id);
+                openMsPicker(id, m && m.latitude != null ? { lat: m.latitude, lng: m.longitude } : null);
+            }
         }
 
         // A milestone past the project end date is allowed, but it makes the project late for good unless the end date moves.
@@ -658,7 +722,8 @@
                         title: document.getElementById(`edit-ms-title-${id}`).value,
                         description: document.getElementById(`edit-ms-description-${id}`).value,
                         dueDate: document.getElementById(`edit-ms-dueDate-${id}`).value,
-                        sequenceOrder: Number(document.getElementById(`edit-ms-sequenceOrder-${id}`).value) || 0
+                        sequenceOrder: Number(document.getElementById(`edit-ms-sequenceOrder-${id}`).value) || 0,
+                        ...pinFields(id)
                     };
                     return fetch(`/api/v1/milestones/${id}`, { method: 'PUT', headers: jsonHeaders, body: JSON.stringify(body) });
                 })
@@ -762,10 +827,12 @@
                         ${newest ? '<span class="newest-tag">Newest</span> ' : ''}Uploaded ${when(f.createdAt)} by ${esc(f.uploadedByUsername)} &middot; ${(f.fileSize / 1024).toFixed(1)} KB
                     </div>
                     <div class="proof-row">
+                        <span>Category: <strong>${esc(f.category)}</strong></span>
                         ${f.claim ? `<span>Claims: <strong>${CLAIM_LABEL[f.claim]}</strong></span>` : ''}
                         <span class="badge ${REVIEW_BADGE[f.reviewState][0]}">${REVIEW_BADGE[f.reviewState][1]}</span>
                         <span class="proof-meta">${ups} up &middot; ${downs} down &middot; ${minVotes} vote${minVotes === 1 ? '' : 's'} needed</span>
                     </div>
+                    ${f.categoryMismatch ? `<p class="proof-meta mt-1 mb-0"><span class="badge badge-warning">Check the label</span> Labelled ${esc(f.category)}, but the file is ${isImage ? 'a photo' : 'a document'}.</p>` : ''}
                     ${f.votes.length ? `<ul class="vote-list" aria-label="Current votes">${f.votes.map(v => `<li>${voteLine(v)}</li>`).join('')}</ul>` : ''}
                     ${changes > 0 ? `
                     <details class="vote-history">
@@ -863,6 +930,7 @@
             const formData = new FormData();
             formData.append('file', file);
             formData.append('claim', document.getElementById(`attach-claim-${milestoneId}`).value);
+            formData.append('categoryId', document.getElementById(`attach-category-${milestoneId}`).value);
             fetch(`/api/v1/milestones/${milestoneId}/attachments`, { method: 'POST', headers, body: formData })
                 .then(r => r.json().then(body => ({ ok: r.ok, body })))
                 .then(({ ok, body }) => {
@@ -975,6 +1043,7 @@
         function toggleAddMilestone() {
             const form = document.getElementById('add-milestone-form');
             form.style.display = form.style.display === 'none' ? 'block' : 'none';
+            if (form.style.display === 'block') openMsPicker('new', null);
         }
 
         function addMilestone(e) {
@@ -987,13 +1056,16 @@
                     title: document.getElementById('ms-title').value,
                     description: document.getElementById('ms-description').value,
                     dueDate: document.getElementById('ms-dueDate').value,
-                    sequenceOrder: Number(document.getElementById('ms-sequenceOrder').value) || 0
+                    sequenceOrder: Number(document.getElementById('ms-sequenceOrder').value) || 0,
+                    ...pinFields('new')
                 })
             })
                 .then(r => r.json().then(body => ({ ok: r.ok, body })))
                 .then(({ ok, body }) => {
                     if (!ok) throw new Error(body.message || 'Failed to add milestone');
                     document.getElementById('add-milestone-form').reset();
+                    delete msPins.new;
+                    msPickers.new?.then(p => p && p.clear());
                     document.getElementById('add-milestone-form').style.display = 'none';
                     refreshStatuses();
                 })
@@ -1001,7 +1073,10 @@
         }
 
         loadProject();
-        minVotesReady.finally(loadMilestones);
+        // The upload form's category list is built into each milestone card, so it has to be here before they render.
+        let proofCategories = [];
+        const categoriesReady = fetch('/api/v1/proof-categories').then(r => r.json()).then(d => { proofCategories = d.data ?? []; });
+        Promise.allSettled([minVotesReady, categoriesReady]).then(loadMilestones);
     </script>
 </main>
 </body>

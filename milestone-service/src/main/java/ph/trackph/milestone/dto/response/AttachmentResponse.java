@@ -12,7 +12,7 @@ import java.util.List;
  * signed-in reader and are null for anonymous readers; a null reason for a signed-in reader means they may vote.
  */
 public record AttachmentResponse(Long id, Long milestoneId, String originalFilename, String contentType, long fileSize, String uploadedByUsername, LocalDateTime createdAt, String downloadUrl,
-                                 String claim, String reviewState, List<VoteView> votes, List<VoteView> history, Boolean yourVote, String voteBlockedReason) {
+                                 String claim, String category, boolean categoryMismatch, String reviewState, List<VoteView> votes, List<VoteView> history, Boolean yourVote, String voteBlockedReason) {
 
     public record VoteView(String voterUsername, boolean upvote, String reason, LocalDateTime votedAt) {
         public static VoteView from(ProofVote v) {
@@ -24,6 +24,18 @@ public record AttachmentResponse(Long id, Long milestoneId, String originalFilen
         }
     }
 
+    /** Proofs from before categories existed have none; every page shows them this way. */
+    public static final String UNCATEGORIZED = "Uncategorized";
+
+    public static String categoryName(Attachment a) {
+        return a.getCategory() == null ? UNCATEGORIZED : a.getCategory().getName();
+    }
+
+    /** The label says photo but the file is a document, or the other way round. A hint for reviewers, never a block. */
+    public static boolean categoryMismatch(Attachment a) {
+        return a.getCategory() != null && a.getCategory().getExpectedKind().mismatches(a.getContentType());
+    }
+
     public static AttachmentResponse from(Attachment a) {
         return from(a, List.of(), List.of(), null, null);
     }
@@ -31,6 +43,6 @@ public record AttachmentResponse(Long id, Long milestoneId, String originalFilen
     public static AttachmentResponse from(Attachment a, List<VoteView> votes, List<VoteView> history, Boolean yourVote, String voteBlockedReason) {
         return new AttachmentResponse(a.getId(), a.getMilestone().getId(), a.getOriginalFilename(), a.getContentType(), a.getFileSize(), a.getUploadedBy().getUsername(), a.getCreatedAt(),
                 "/api/v1/milestones/" + a.getMilestone().getId() + "/attachments/" + a.getId() + "/download",
-                a.getClaim() == null ? null : a.getClaim().name(), a.getReviewState().name(), votes, history, yourVote, voteBlockedReason);
+                a.getClaim() == null ? null : a.getClaim().name(), categoryName(a), categoryMismatch(a), a.getReviewState().name(), votes, history, yourVote, voteBlockedReason);
     }
 }

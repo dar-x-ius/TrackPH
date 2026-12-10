@@ -9,5 +9,14 @@ public record MilestoneRequest(
         @NotBlank(message = "Title is required") String title,
         String description,
         @NotNull(message = "Due date is required") LocalDate dueDate,
-        int sequenceOrder) {
+        int sequenceOrder,
+        // Optional pin. Left out (as the report form does), the current pin stays; clearPin=true removes it.
+        Double latitude,
+        Double longitude,
+        Boolean clearPin) {
+
+    /** For callers that don't touch the pin. */
+    public MilestoneRequest(String title, String description, LocalDate dueDate, int sequenceOrder) {
+        this(title, description, dueDate, sequenceOrder, null, null, null);
+    }
 }

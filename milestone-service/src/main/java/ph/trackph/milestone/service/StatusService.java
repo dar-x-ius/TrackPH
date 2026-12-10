@@ -5,9 +5,11 @@ import org.springframework.transaction.annotation.Transactional;
 import ph.trackph.milestone.exception.ResourceNotFoundException;
 import ph.trackph.milestone.model.Alert;
 import ph.trackph.milestone.model.Attachment;
+import ph.trackph.milestone.model.AuditLog;
 import ph.trackph.milestone.model.Milestone;
 import ph.trackph.milestone.model.Project;
 import ph.trackph.milestone.repository.AttachmentRepository;
+import ph.trackph.milestone.repository.AuditLogRepository;
 import ph.trackph.milestone.repository.MilestoneRepository;
 import ph.trackph.milestone.repository.ProjectRepository;
 
@@ -27,6 +29,7 @@ public class StatusService {
     private final ProjectRepository projectRepository;
     private final AttachmentRepository attachmentRepository;
     private final AlertService alertService;
+    private final AuditLogRepository auditLogRepository;
 
     /** Recomputes one milestone, then the project it belongs to. */
     @Transactional
@@ -79,6 +82,8 @@ public class StatusService {
         boolean statusChanged = derived != milestone.getStatus();
         if (!statusChanged && claim == milestone.getClaim() && Objects.equals(completedDate, milestone.getCompletedDate())) return;
 
+        Milestone.Status oldStatus = milestone.getStatus();
+        LocalDate oldCompletedDate = milestone.getCompletedDate();
         milestone.setStatus(derived);
         milestone.setClaim(claim);
         milestone.setCompletedDate(completedDate);
@@ -87,6 +92,7 @@ public class StatusService {
 
         if (!alert) {
             log.info("Status catch-up: milestone {} is now {}", milestone.getId(), derived);
+            recordCatchUp(milestone.getId(), oldStatus, oldCompletedDate, derived, completedDate);
         } else if (derived == Milestone.Status.OVERDUE) {
             // Raised here rather than only in the midnight job: an edit, a deleted proof or a restore can also
             // turn a milestone overdue, and the job only looks at milestones that aren't overdue yet.
@@ -100,6 +106,27 @@ public class StatusService {
         }
     }
 
+    /**
+     * The quiet recalculation (at startup, and after an admin changes the votes needed) changes statuses without a
+     * request of their own, so AuditInterceptor never records which milestones moved. This is the one place that
+     * writes an audit row directly: a status quietly reset (usually a COMPLETED milestone with no proof behind it)
+     * is exactly the kind of change the public trail is for. No user, since nobody did it by hand.
+     */
+    private void recordCatchUp(Long milestoneId, Milestone.Status oldStatus, LocalDate oldDate, Milestone.Status newStatus, LocalDate newDate) {
+        AuditLog row = new AuditLog();
+        row.setAction(CATCH_UP_ACTION);
+        row.setEntityType("Milestone");
+        row.setEntityId(milestoneId);
+        row.setDetails("{\"before\":" + statusJson(oldStatus, oldDate) + ",\"after\":" + statusJson(newStatus, newDate) + "}");
+        auditLogRepository.save(row);
+    }
+
+    public static final String CATCH_UP_ACTION = "SYSTEM status recalculated";
+
+    private static String statusJson(Milestone.Status status, LocalDate completedDate) {
+        return "{\"status\":\"" + status + "\",\"completedDate\":" + (completedDate == null ? "null" : "\"" + completedDate + "\"") + "}";
+    }
+
     private void refresh(Project project) {
         List<StatusDeriver.MilestoneFacts> facts = milestoneRepository.findByProjectIdOrderBySequenceOrderAsc(project.getId())
                 .stream().map(m -> new StatusDeriver.MilestoneFacts(m.getStatus(), m.getDueDate(), m.getCompletedDate())).toList();
@@ -110,7 +137,8 @@ public class StatusService {
         }
     }
 
-    public StatusService(final MilestoneRepository milestoneRepository, final ProjectRepository projectRepository, final AttachmentRepository attachmentRepository, final AlertService alertService) {
+    public StatusService(final MilestoneRepository milestoneRepository, final ProjectRepository projectRepository, final AttachmentRepository attachmentRepository, final AlertService alertService, final AuditLogRepository auditLogRepository) {
+        this.auditLogRepository = auditLogRepository;
         this.milestoneRepository = milestoneRepository;
         this.projectRepository = projectRepository;
         this.attachmentRepository = attachmentRepository;

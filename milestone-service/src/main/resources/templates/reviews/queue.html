@@ -57,6 +57,36 @@
         </div>
     </section>
 
+    <section sec:authorize="hasRole('ADMIN')" class="mt-4" aria-labelledby="cat-heading">
+        <h3 id="cat-heading">Proof categories</h3>
+        <p class="text-sm text-muted">What an agency can label a proof as when it uploads one. "Expects" drives the review flag: a photo-only category with a PDF gets flagged, and so does a document category with a photo. Categories can be hidden but not deleted, so old proofs keep their label. Renames and hides are recorded in the public audit log.</p>
+        <form class="filter-bar flex gap-2 flex-wrap" style="align-items:flex-end;" onsubmit="addCategory(event)">
+            <div class="form-group mb-0">
+                <label class="form-label" for="cat-new-name">New category</label>
+                <input id="cat-new-name" class="form-control" maxlength="60" required placeholder="e.g. Progress billing"/>
+            </div>
+            <div class="form-group mb-0">
+                <label class="form-label" for="cat-new-kind">Expects</label>
+                <select id="cat-new-kind" class="form-control">
+                    <option value="ANY">Any file</option>
+                    <option value="IMAGE">Photo</option>
+                    <option value="DOCUMENT">Document</option>
+                </select>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">Add category</button>
+        </form>
+        <div class="card card-table">
+            <table class="table">
+                <thead>
+                    <tr><th>Name</th><th>Expects</th><th>Upload form</th><th><span class="sr-only">Actions</span></th></tr>
+                </thead>
+                <tbody id="cat-body">
+                    <tr><td colspan="4"><div class="empty-state">Loading&hellip;</div></td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
     <script>
         const token = localStorage.getItem('trackph-token') || '';
         const headers = token ? {'Authorization': 'Bearer ' + token} : {};
@@ -83,7 +113,7 @@
                     }
                     tbody.innerHTML = rows.map(i => `
                         <tr>
-                            <td><a href="${i.downloadUrl}" target="_blank">${esc(i.originalFilename)}</a></td>
+                            <td><a href="${i.downloadUrl}" target="_blank">${esc(i.originalFilename)}</a><span class="agency-sub">${esc(i.category)}</span></td>
                             <td>${esc(i.projectName)}<span class="agency-sub">${esc(i.milestoneTitle)} · due ${i.dueDate}</span></td>
                             <td>${i.claim === 'COMPLETED' ? 'Completed' : 'Work in progress'}</td>
                             <td class="text-sm">${new Date(i.uploadedAt).toLocaleDateString()}<span class="agency-sub">${esc(i.uploadedByUsername)}</span></td>
@@ -131,9 +161,65 @@
                 });
         }
 
+        const KIND_LABEL = { ANY: 'Any file', IMAGE: 'Photo', DOCUMENT: 'Document' };
+
+        function loadCategories() {
+            const tbody = document.getElementById('cat-body');
+            if (!tbody) return;
+            fetch('/api/v1/admin/proof-categories', { headers })
+                .then(r => r.json())
+                .then(d => {
+                    const rows = d.data ?? [];
+                    tbody.innerHTML = rows.map(c => `
+                        <tr${c.hidden ? ' class="text-muted"' : ''}>
+                            <td><input id="cat-name-${c.id}" class="form-control" maxlength="60" value="${esc(c.name)}" aria-label="Name of ${esc(c.name)}"/></td>
+                            <td><select id="cat-kind-${c.id}" class="form-control" aria-label="What ${esc(c.name)} expects">
+                                ${Object.entries(KIND_LABEL).map(([k, label]) => `<option value="${k}"${k === c.expectedKind ? ' selected' : ''}>${label}</option>`).join('')}
+                            </select></td>
+                            <td>${c.hidden ? '<span class="badge badge-secondary">Hidden</span>' : '<span class="badge badge-success">Shown</span>'}</td>
+                            <td><div class="flex gap-2">
+                                <button type="button" class="btn btn-secondary btn-sm" onclick="saveCategory(${c.id})">Save</button>
+                                <button type="button" class="btn btn-secondary btn-sm" onclick="setCategoryHidden(${c.id}, ${!c.hidden})">${c.hidden ? 'Show' : 'Hide'}</button>
+                            </div></td>
+                        </tr>
+                    `).join('') + `
+                        <tr class="text-muted">
+                            <td>Uncategorized</td>
+                            <td>Any file</td>
+                            <td colspan="2" class="text-sm">Proofs uploaded before categories existed. Can't be changed or picked for new uploads.</td>
+                        </tr>`;
+                });
+        }
+
+        function putCategory(id, body) {
+            return fetch(`/api/v1/admin/proof-categories/${id}`, { method: 'PUT', headers: jsonHeaders, body: JSON.stringify(body) })
+                .then(r => r.json().then(b => ({ ok: r.ok, b })))
+                .then(({ ok, b }) => { if (!ok) throw new Error(b.message || 'Failed to save the category'); loadCategories(); loadQueue(); })
+                .catch(err => alert(err.message));
+        }
+
+        function saveCategory(id) {
+            putCategory(id, { name: document.getElementById(`cat-name-${id}`).value, expectedKind: document.getElementById(`cat-kind-${id}`).value });
+        }
+
+        function setCategoryHidden(id, hidden) {
+            if (hidden && !confirm('Hide this category? Agencies can no longer pick it, but proofs that already use it keep the label.')) return;
+            putCategory(id, { hidden });
+        }
+
+        function addCategory(e) {
+            e.preventDefault();
+            const body = { name: document.getElementById('cat-new-name').value, expectedKind: document.getElementById('cat-new-kind').value };
+            fetch('/api/v1/admin/proof-categories', { method: 'POST', headers: jsonHeaders, body: JSON.stringify(body) })
+                .then(r => r.json().then(b => ({ ok: r.ok, b })))
+                .then(({ ok, b }) => { if (!ok) throw new Error(b.message || 'Failed to add the category'); e.target.reset(); loadCategories(); })
+                .catch(err => alert(err.message));
+        }
+
         loadSettings();
         loadQueue();
         loadEndDateRequests();
+        loadCategories();
     </script>
 </main>
 </body>

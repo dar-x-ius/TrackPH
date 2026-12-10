@@ -40,6 +40,18 @@ public class Attachment {
     private ReviewState reviewState = ReviewState.UNREVIEWED;
     @Column(length = 64)
     private String sha256;
+    /** Null for proofs from before V19; the pages show those as "Uncategorized". */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "category_id")
+    private ProofCategory category;
+
+    public ProofCategory getCategory() {
+        return this.category;
+    }
+
+    public void setCategory(final ProofCategory category) {
+        this.category = category;
+    }
 
     public enum ReviewState {
         UNREVIEWED, VERIFIED, REJECTED

@@ -48,11 +48,12 @@ public class AttachmentController {
     }
 
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @Operation(summary = "Upload a proof attachment with a claim, IN_PROGRESS or COMPLETED (owning agency or ADMIN only)")
-    public ResponseEntity<ApiResponse<AttachmentResponse>> upload(@PathVariable Long milestoneId, @RequestParam("file") MultipartFile file, @RequestParam("claim") Milestone.Claim claim, Authentication auth) throws IOException {
+    @Operation(summary = "Upload a proof with a claim (IN_PROGRESS or COMPLETED) and a visible proof category (owning agency or ADMIN only)")
+    public ResponseEntity<ApiResponse<AttachmentResponse>> upload(@PathVariable Long milestoneId, @RequestParam("file") MultipartFile file, @RequestParam("claim") Milestone.Claim claim,
+                                                                  @RequestParam(value = "categoryId", required = false) Long categoryId, Authentication auth) throws IOException {
         Long userId = (Long) auth.getPrincipal();
         boolean isAdmin = auth.getAuthorities().contains(new SimpleGrantedAuthority("ROLE_ADMIN"));
-        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Attachment uploaded", attachmentService.upload(milestoneId, file, claim, userId, isAdmin)));
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success("Attachment uploaded", attachmentService.upload(milestoneId, file, claim, categoryId, userId, isAdmin)));
     }
 
     @GetMapping("/{attachmentId}/download")

@@ -48,7 +48,7 @@
                     <td><span class="badge ${sevBadge[a.severity] || 'badge-secondary'}">${a.severity}</span></td>
                     <td>${a.type.replace(/_/g,' ')}</td>
                     <td>${a.message}</td>
-                    <td><a href="/projects/${a.projectId}" ${(token && !a.read) ? `onclick="markReadOnNavigate(${a.id})"` : ''}>Project #${a.projectId}</a></td>
+                    <td>${a.projectArchived ? `<span class="text-muted" title="This project was archived">Project #${a.projectId} (archived)</span>` : `<a href="/projects/${a.projectId}" ${(token && !a.read) ? `onclick="markReadOnNavigate(${a.id})"` : ''}>Project #${a.projectId}</a>`}</td>
                     <td class="text-sm text-muted">${new Date(a.triggeredAt).toLocaleString()}</td>
                     <td>${(token && !a.read) ? `<button class="btn btn-secondary btn-sm" onclick="markRead(${a.id})">Mark read</button>` : ''}</td>
                 </tr>

@@ -272,7 +272,7 @@
                 if (!alerts.length) { el.innerHTML = '<li class="text-muted text-sm">No alerts yet.</li>'; return; }
                 el.innerHTML = alerts.map(a => `<li>
                     <span class="badge ${severityBadge[a.severity] || 'badge-secondary'}">${esc(a.severity)}</span>
-                    <span class="msg">${a.projectId ? `<a href="/projects/${a.projectId}">${esc(a.message)}</a>` : esc(a.message)}
+                    <span class="msg">${a.projectId && !a.projectArchived ? `<a href="/projects/${a.projectId}">${esc(a.message)}</a>` : esc(a.message) + (a.projectArchived ? ' <span class="meta">(project archived)</span>' : '')}
                         <span class="meta">${new Date(a.triggeredAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</span></span>
                 </li>`).join('');
             });

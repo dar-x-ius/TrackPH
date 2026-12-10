@@ -52,11 +52,13 @@ const TrackPHMaps = (function () {
      * Resolves to { setPin(lat, lng, keep) } so the address search can move the pin too (null if the map didn't load).
      * keep=false only previews: the marker moves but onChange isn't called, so nothing gets saved from a guess.
      */
-    function initPinPicker(elId, initial, onChange) {
+    function initPinPicker(elId, initial, onChange, near) {
         const el = document.getElementById(elId);
         return load().then(L => {
-            const center = initial && initial.lat != null ? [initial.lat, initial.lng] : [12.8797, 121.7740];
-            const map = L.map(el).setView(center, initial && initial.lat != null ? 13 : 6);
+            // `near` only centres the view (a milestone picker starts at its project); `initial` also drops the pin.
+            const start = initial && initial.lat != null ? initial : near && near.lat != null ? near : null;
+            const center = start ? [start.lat, start.lng] : [12.8797, 121.7740];
+            const map = L.map(el).setView(center, start ? 13 : 6);
             baseLayer().addTo(map);
 
             let marker = null;
@@ -69,6 +71,7 @@ const TrackPHMaps = (function () {
 
             map.on('click', e => { place(e.latlng); onChange(e.latlng.lat, e.latlng.lng); });
             return {
+                clear() { if (marker) { marker.remove(); marker = null; } },
                 setPin(lat, lng, keep) { place([lat, lng]); map.setView([lat, lng], 16); if (keep) onChange(lat, lng); }
             };
         }).catch(() => { unavailable(el); return null; });

@@ -1,6 +1,7 @@
 package ph.trackph.milestone.service;
 
 import org.springframework.data.domain.Page;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,12 +13,15 @@ import ph.trackph.milestone.model.Milestone;
 import ph.trackph.milestone.model.Project;
 import ph.trackph.milestone.repository.AlertRepository;
 import java.io.IOException;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 @Service
 public class AlertService {
     private final AlertRepository alertRepository;
+    private final JdbcTemplate jdbcTemplate;
     private final List<SseEmitter> emitters = new CopyOnWriteArrayList<>();
 
     public SseEmitter subscribe() {
@@ -40,7 +44,10 @@ public class AlertService {
     }
 
     public Page<AlertResponse> findAll(Pageable pageable) {
-        return alertRepository.findAllByOrderByTriggeredAtDesc(pageable).map(AlertResponse::from);
+        // Alerts on an archived project stay in the list (they're part of the record), but the project page
+        // would 404, so the pages show them without a link. @SQLRestriction hides archived rows, hence plain JDBC.
+        Set<Long> archived = new HashSet<>(jdbcTemplate.queryForList("SELECT id FROM projects WHERE deleted_at IS NOT NULL", Long.class));
+        return alertRepository.findAllByOrderByTriggeredAtDesc(pageable).map(al -> AlertResponse.from(al, archived.contains(al.getProject().getId())));
     }
 
     public long countUnread() {
@@ -82,7 +89,8 @@ public class AlertService {
         return Alert.Severity.LOW;
     }
 
-    public AlertService(final AlertRepository alertRepository) {
+    public AlertService(final AlertRepository alertRepository, final JdbcTemplate jdbcTemplate) {
         this.alertRepository = alertRepository;
+        this.jdbcTemplate = jdbcTemplate;
     }
 }

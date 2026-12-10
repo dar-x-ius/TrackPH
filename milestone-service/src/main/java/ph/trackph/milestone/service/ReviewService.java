@@ -45,7 +45,7 @@ public class ReviewService {
 
     /** A review queue row. {@code flags} come first in the sort, so likely fraud gets looked at before routine uploads. */
     public record QueueItem(Long attachmentId, Long milestoneId, Long projectId, String projectName, String milestoneTitle, LocalDate dueDate,
-                            String claim, String uploadedByUsername, LocalDateTime uploadedAt, String originalFilename, String downloadUrl, List<String> flags) {}
+                            String claim, String category, String uploadedByUsername, LocalDateTime uploadedAt, String originalFilename, String downloadUrl, List<String> flags) {}
 
     record VoteAudit(Long attachmentId, String voterUsername, boolean upvote, String reason) {
         static VoteAudit of(ProofVote v) {
@@ -173,8 +173,11 @@ public class ReviewService {
             if (a.getCreatedAt() != null && !a.getCreatedAt().toLocalDate().isBefore(m.getDueDate().minusDays(1))) {
                 flags.add("Uploaded on or after the day before the due date");
             }
+            if (AttachmentResponse.categoryMismatch(a)) {
+                flags.add("Labelled " + a.getCategory().getName() + ", but the file is " + (a.getContentType().startsWith("image/") ? "a photo" : "a document"));
+            }
             items.add(new QueueItem(a.getId(), m.getId(), m.getProject().getId(), m.getProject().getName(), m.getTitle(), m.getDueDate(),
-                    a.getClaim() == null ? null : a.getClaim().name(), a.getUploadedBy().getUsername(), a.getCreatedAt(), a.getOriginalFilename(),
+                    a.getClaim() == null ? null : a.getClaim().name(), AttachmentResponse.categoryName(a), a.getUploadedBy().getUsername(), a.getCreatedAt(), a.getOriginalFilename(),
                     "/api/v1/milestones/" + m.getId() + "/attachments/" + a.getId() + "/download", flags));
         }
         // Stable sort keeps the oldest-first order from the query inside each group.

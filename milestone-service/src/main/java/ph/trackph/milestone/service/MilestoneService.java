@@ -130,6 +130,17 @@ public class MilestoneService {
         if (req.description() != null) milestone.setDescription(req.description());
         milestone.setDueDate(req.dueDate());
         milestone.setSequenceOrder(req.sequenceOrder());
+        if (Boolean.TRUE.equals(req.clearPin())) {
+            milestone.setLatitude(null);
+            milestone.setLongitude(null);
+        } else if (req.latitude() != null || req.longitude() != null) {
+            if (req.latitude() == null || req.longitude() == null
+                    || Math.abs(req.latitude()) > 90 || Math.abs(req.longitude()) > 180) {
+                throw new IllegalArgumentException("A milestone pin needs a valid latitude and longitude");
+            }
+            milestone.setLatitude(req.latitude());
+            milestone.setLongitude(req.longitude());
+        }
     }
 
     private void requireOwnerOrAdmin(Project project, Long requesterId, boolean requesterIsAdmin) {

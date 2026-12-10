@@ -45,6 +45,14 @@ public class Milestone {
     private LocalDateTime updatedAt;
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
+    /** Optional pin for a milestone that happens somewhere other than the project's pin (V20). */
+    private Double latitude;
+    private Double longitude;
+
+    public Double getLatitude() { return latitude; }
+    public void setLatitude(Double latitude) { this.latitude = latitude; }
+    public Double getLongitude() { return longitude; }
+    public void setLongitude(Double longitude) { this.longitude = longitude; }
 
     public long getDelayDays() {
         if (status == Status.OVERDUE && dueDate != null) {

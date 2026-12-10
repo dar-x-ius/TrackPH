@@ -27,6 +27,7 @@ import java.util.Map;
 
 @Service
 public class ProjectService {
+    private final ReviewService reviewService;
     private final ProjectRepository projectRepository;
     private final UserRepository userRepository;
     private final AttachmentRepository attachmentRepository;
@@ -98,6 +99,10 @@ public class ProjectService {
         if (reason == null || reason.isBlank()) {
             throw new IllegalArgumentException("A reason is required to cancel a project");
         }
+        if (project.getStatus() == Project.Status.CANCELLED) {
+            // A second cancel would quietly overwrite the first reason, which is part of the public record.
+            throw new IllegalArgumentException("This project is already cancelled");
+        }
         ProjectResponse before = ProjectResponse.from(project);
         project.setStatus(Project.Status.CANCELLED);
         project.setCancelReason(reason.trim());
@@ -162,7 +167,11 @@ public class ProjectService {
         if (projectRepository.restoreById(id) == 0) {
             throw new ResourceNotFoundException("Project", id);
         }
-        milestoneRepository.findByProjectIdOrderBySequenceOrderAsc(id).forEach(m -> statusService.refreshMilestone(m.getId()));
+        // The votes-needed number may have changed while the project was archived, so re-read each proof's votes first.
+        milestoneRepository.findByProjectIdOrderBySequenceOrderAsc(id).forEach(m -> {
+            attachmentRepository.findByMilestoneIdOrderByCreatedAtDesc(m.getId()).forEach(reviewService::recompute);
+            statusService.refreshMilestone(m.getId());
+        });
         statusService.refreshProject(id);
         auditContext.recordChange("Project", id, null, findById(id));
     }
@@ -203,7 +212,8 @@ public class ProjectService {
         return projectRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Project", id));
     }
 
-    public ProjectService(final ProjectRepository projectRepository, final UserRepository userRepository, final AttachmentRepository attachmentRepository, final MilestoneRepository milestoneRepository, final AuditContext auditContext, final JdbcTemplate jdbcTemplate, final StatusService statusService, final EndDateRequestRepository endDateRequestRepository) {
+    public ProjectService(final ProjectRepository projectRepository, final UserRepository userRepository, final AttachmentRepository attachmentRepository, final MilestoneRepository milestoneRepository, final AuditContext auditContext, final JdbcTemplate jdbcTemplate, final StatusService statusService, final EndDateRequestRepository endDateRequestRepository, final ReviewService reviewService) {
+        this.reviewService = reviewService;
         this.endDateRequestRepository = endDateRequestRepository;
         this.statusService = statusService;
         this.projectRepository = projectRepository;
