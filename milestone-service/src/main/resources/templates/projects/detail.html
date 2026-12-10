@@ -183,6 +183,8 @@
     <div id="milestones-container">
         <div class="empty-state">Loading milestones&hellip;</div>
     </div>
+    <button type="button" class="btn btn-secondary btn-sm mt-3" aria-expanded="false" aria-controls="archived-milestones" onclick="toggleArchivedMilestones()">View archived milestones</button>
+    <div id="archived-milestones" class="mt-2 text-sm" style="display:none;"></div>
 
     <script th:inline="javascript">
         const projectId = window.location.pathname.split('/').pop();
@@ -560,7 +562,9 @@
                                     <span class="milestone-actions">
                                         <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEditMilestone(${m.id})">Edit</button>
                                         <button type="button" class="btn btn-secondary btn-sm" onclick="toggleReportForm(${m.id})">Submit report</button>
+                                        <button type="button" id="ms-delete-${m.id}" class="btn btn-secondary btn-sm" onclick="deleteMilestone(${m.id})">Delete</button>
                                     </span>
+                                    <span id="ms-delete-locked-${m.id}" class="delete-locked" hidden>This milestone has a verified proof, so only an admin can delete it.</span>
                                     ` : ''}
                                 </div>
                                 <div class="milestone-meta">Due ${fmtDate(m.dueDate)}${m.completedDate ? ` &middot; Completed ${fmtDate(m.completedDate)}` : ''}</div>
@@ -703,6 +707,13 @@
                         return;
                     }
                     el.innerHTML = files.map((f, i) => proofCard(milestoneId, f, i === 0 && files.length > 1)).join('');
+                    // Mirrors MilestoneService.delete: once reviewers verify a proof, only an admin can remove the milestone.
+                    const delBtn = document.getElementById(`ms-delete-${milestoneId}`);
+                    if (delBtn && role !== 'ADMIN' && files.some(f => f.reviewState === 'VERIFIED')) {
+                        delBtn.disabled = true;
+                        delBtn.setAttribute('aria-describedby', `ms-delete-locked-${milestoneId}`);
+                        document.getElementById(`ms-delete-locked-${milestoneId}`).hidden = false;
+                    }
                     // The review queue links to #proof-<id>, which doesn't exist until this async render finishes.
                     const target = location.hash && el.querySelector(location.hash);
                     if (target) target.scrollIntoView({ block: 'center' });
@@ -906,6 +917,56 @@
                 .then(({ ok, body }) => {
                     if (!ok) throw new Error(body.message || 'Failed to restore attachment');
                     loadArchivedAttachments(milestoneId);
+                    refreshStatuses();
+                })
+                .catch(err => alert(err.message));
+        }
+
+        function deleteMilestone(id) {
+            if (!confirm('Delete this milestone? It moves to the archive with its proofs, and the project status is worked out again without it. An admin can restore it.')) return;
+            fetch(`/api/v1/milestones/${id}`, { method: 'DELETE', headers })
+                .then(r => r.json().then(body => ({ ok: r.ok, body })))
+                .then(({ ok, body }) => {
+                    if (!ok) throw new Error(body.message || 'Failed to delete milestone');
+                    refreshStatuses();
+                    if (document.getElementById('archived-milestones').style.display !== 'none') loadArchivedMilestones();
+                })
+                .catch(err => alert(err.message));
+        }
+
+        function toggleArchivedMilestones() {
+            const el = document.getElementById('archived-milestones');
+            const show = el.style.display === 'none';
+            el.style.display = show ? 'block' : 'none';
+            document.querySelector('[aria-controls="archived-milestones"]').setAttribute('aria-expanded', String(show));
+            if (show) loadArchivedMilestones();
+        }
+
+        function loadArchivedMilestones() {
+            const el = document.getElementById('archived-milestones');
+            fetch(`/api/v1/projects/${projectId}/milestones/archived`, { headers })
+                .then(r => r.json())
+                .then(data => {
+                    const rows = data.data ?? [];
+                    if (!rows.length) {
+                        el.innerHTML = '<p class="text-muted mt-0 mb-0">Nothing archived.</p>';
+                        return;
+                    }
+                    el.innerHTML = rows.map(m => `
+                        <div class="flex items-center gap-2 mt-1">
+                            <span>${esc(m.title)}, due ${fmtDate(m.dueDate)}, <span class="text-muted">deleted ${when(m.deletedAt)}</span></span>
+                            ${role === 'ADMIN' ? `<button type="button" class="btn btn-secondary btn-sm" onclick="restoreMilestone(${m.id})">Restore</button>` : ''}
+                        </div>
+                    `).join('');
+                });
+        }
+
+        function restoreMilestone(id) {
+            fetch(`/api/v1/milestones/${id}/restore`, { method: 'POST', headers })
+                .then(r => r.json().then(body => ({ ok: r.ok, body })))
+                .then(({ ok, body }) => {
+                    if (!ok) throw new Error(body.message || 'Failed to restore milestone');
+                    loadArchivedMilestones();
                     refreshStatuses();
                 })
                 .catch(err => alert(err.message));

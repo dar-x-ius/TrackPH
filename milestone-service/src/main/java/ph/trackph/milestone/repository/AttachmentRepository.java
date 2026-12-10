@@ -27,9 +27,17 @@ public interface AttachmentRepository extends JpaRepository<Attachment, Long> {
             "(SELECT 1 FROM milestone_attachments b WHERE b.sha256 = a.sha256 AND b.milestone_id <> a.milestone_id)", nativeQuery = true)
     List<Long> findIdsWithDuplicateFile();
 
+    /** Same timestamp match as MilestoneRepository.restoreArchivedByProjectId: proofs deleted on their own stay deleted. */
     @Modifying
-    @Query(value = "UPDATE milestone_attachments SET deleted_at = NULL WHERE milestone_id IN (SELECT id FROM milestones WHERE project_id = :projectId) AND deleted_at IS NOT NULL", nativeQuery = true)
+    @Query(value = "UPDATE milestone_attachments SET deleted_at = NULL WHERE milestone_id IN (SELECT m.id FROM milestones m WHERE m.project_id = :projectId) " +
+            "AND deleted_at = (SELECT p.deleted_at FROM projects p WHERE p.id = :projectId)", nativeQuery = true)
     void restoreArchivedByProjectId(@Param("projectId") Long projectId);
+
+    /** The proofs archived together with the milestone. Run it before the milestone row is restored. */
+    @Modifying
+    @Query(value = "UPDATE milestone_attachments SET deleted_at = NULL WHERE milestone_id = :milestoneId " +
+            "AND deleted_at = (SELECT m.deleted_at FROM milestones m WHERE m.id = :milestoneId)", nativeQuery = true)
+    void restoreArchivedByMilestoneId(@Param("milestoneId") Long milestoneId);
 
     @Modifying
     @Query(value = "UPDATE milestone_attachments SET deleted_at = NULL WHERE id = :id AND milestone_id = :milestoneId AND deleted_at IS NOT NULL", nativeQuery = true)

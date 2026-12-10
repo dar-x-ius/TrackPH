@@ -156,11 +156,12 @@ public class ProjectService {
 
     @Transactional
     public void restore(Long id) {
+        // Children first: both match on the project's deleted_at, which is gone once the project row is restored.
+        attachmentRepository.restoreArchivedByProjectId(id);
+        milestoneRepository.restoreArchivedByProjectId(id);
         if (projectRepository.restoreById(id) == 0) {
             throw new ResourceNotFoundException("Project", id);
         }
-        milestoneRepository.restoreArchivedByProjectId(id);
-        attachmentRepository.restoreArchivedByProjectId(id);
         milestoneRepository.findByProjectIdOrderBySequenceOrderAsc(id).forEach(m -> statusService.refreshMilestone(m.getId()));
         statusService.refreshProject(id);
         auditContext.recordChange("Project", id, null, findById(id));

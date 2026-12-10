@@ -380,4 +380,102 @@ class StatusWiringTest {
         Project reloaded = projectRepository.findById(p.getId()).orElseThrow();
         assertTrue(ProjectResponse.from(reloaded).needsReview());
     }
+
+    @Test
+    void agencyCannotArchiveAMilestoneOnceAProofIsVerifiedButAnAdminCan() {
+        User agency = agency();
+        Project p = project(agency);
+        Milestone m = milestone(p, 30, 1);
+        Attachment proof = attach(m, agency);
+        proof.setReviewState(Attachment.ReviewState.VERIFIED);
+        attachmentRepository.save(proof);
+
+        assertThrows(UnauthorizedException.class, () -> milestoneService.delete(m.getId(), agency.getId(), false));
+
+        milestoneService.delete(m.getId(), admin().getId(), true);
+        entityManager.flush();
+        entityManager.clear();
+        assertTrue(milestoneRepository.findById(m.getId()).isEmpty());
+        assertTrue(attachmentRepository.findById(proof.getId()).isEmpty());
+        assertEquals(1, milestoneService.findArchived(p.getId()).size());
+    }
+
+    @Test
+    void otherAgenciesCannotArchiveAMilestone() {
+        Milestone m = milestone(project(agency()), 30, 1);
+        assertThrows(UnauthorizedException.class, () -> milestoneService.delete(m.getId(), agency().getId(), false));
+    }
+
+    @Test
+    void restoringAMilestoneBringsBackOnlyTheProofsArchivedWithIt() {
+        User agency = agency();
+        Project p = project(agency);
+        Milestone m = milestone(p, 30, 1);
+        Attachment deletedEarlier = attach(m, agency);
+        Attachment kept = attach(m, agency);
+        attachmentService.delete(m.getId(), deletedEarlier.getId(), agency.getId(), false);
+        entityManager.flush();
+        entityManager.clear();
+        milestoneService.delete(m.getId(), agency.getId(), false);
+        entityManager.flush();
+        entityManager.clear();
+
+        milestoneService.restore(m.getId());
+        entityManager.flush();
+        entityManager.clear();
+
+        assertTrue(milestoneRepository.findById(m.getId()).isPresent());
+        assertTrue(attachmentRepository.findById(kept.getId()).isPresent());
+        assertTrue(attachmentRepository.findById(deletedEarlier.getId()).isEmpty());
+    }
+
+    @Test
+    void restoringAProjectLeavesAMilestoneArchivedOnItsOwnArchived() {
+        User agency = agency();
+        Project p = project(agency);
+        Milestone archivedAlone = milestone(p, 30, 1);
+        Milestone other = milestone(p, 40, 2);
+        milestoneService.delete(archivedAlone.getId(), agency.getId(), false);
+        entityManager.flush();
+        entityManager.clear();
+        projectService.delete(p.getId(), agency.getId(), false);
+        entityManager.flush();
+        entityManager.clear();
+
+        projectService.restore(p.getId());
+        entityManager.flush();
+        entityManager.clear();
+
+        assertTrue(milestoneRepository.findById(other.getId()).isPresent());
+        assertTrue(milestoneRepository.findById(archivedAlone.getId()).isEmpty());
+        // And a milestone can't be restored on its own while its project is archived.
+        projectService.delete(p.getId(), agency.getId(), false);
+        entityManager.flush();
+        entityManager.clear();
+        assertThrows(ph.trackph.milestone.exception.ResourceNotFoundException.class, () -> milestoneService.restore(archivedAlone.getId()));
+    }
+
+    @Test
+    void archivingAStrayOpenMilestoneLetsTheProjectFinishAndRestoringUndoesIt() {
+        User agency = agency();
+        Project p = project(agency);
+        Milestone last = milestone(p, 100, 2); // due on the project end date
+        attach(last, agency);
+        claim(last, Milestone.Claim.COMPLETED);
+        Milestone stray = milestone(p, 30, 1);
+        statusService.refreshMilestone(stray.getId());
+        entityManager.flush();
+        entityManager.clear();
+        assertEquals(Project.Status.IN_PROGRESS, projectRepository.findById(p.getId()).orElseThrow().getStatus());
+
+        milestoneService.delete(stray.getId(), agency.getId(), false);
+        entityManager.flush();
+        entityManager.clear();
+        assertEquals(Project.Status.COMPLETED, projectRepository.findById(p.getId()).orElseThrow().getStatus());
+
+        milestoneService.restore(stray.getId());
+        entityManager.flush();
+        entityManager.clear();
+        assertEquals(Project.Status.IN_PROGRESS, projectRepository.findById(p.getId()).orElseThrow().getStatus());
+    }
 }

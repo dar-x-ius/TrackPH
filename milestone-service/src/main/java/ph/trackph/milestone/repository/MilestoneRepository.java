@@ -17,7 +17,18 @@ public interface MilestoneRepository extends JpaRepository<Milestone, Long> {
 
     List<Milestone> findByProjectIdAndStatus(Long projectId, Milestone.Status status);
 
+    /**
+     * Only the milestones archived together with the project (same deleted_at, which ProjectService.delete stamps on
+     * all of them). One archived on its own earlier stays archived. Run it before the project row is restored.
+     */
     @Modifying
-    @Query(value = "UPDATE milestones SET deleted_at = NULL WHERE project_id = :projectId AND deleted_at IS NOT NULL", nativeQuery = true)
+    @Query(value = "UPDATE milestones SET deleted_at = NULL WHERE project_id = :projectId " +
+            "AND deleted_at = (SELECT p.deleted_at FROM projects p WHERE p.id = :projectId)", nativeQuery = true)
     void restoreArchivedByProjectId(@Param("projectId") Long projectId);
+
+    /** Refuses (returns 0) while the project itself is archived: restore the project instead. */
+    @Modifying
+    @Query(value = "UPDATE milestones SET deleted_at = NULL WHERE id = :id AND deleted_at IS NOT NULL " +
+            "AND project_id IN (SELECT p.id FROM projects p WHERE p.deleted_at IS NULL)", nativeQuery = true)
+    int restoreById(@Param("id") Long id);
 }

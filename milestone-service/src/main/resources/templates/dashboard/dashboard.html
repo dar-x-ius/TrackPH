@@ -3,6 +3,45 @@
       th:replace="~{layout :: layout(pageTitle='Dashboard', content=~{::main})}">
 <body>
 <main>
+    <style>
+        .dash-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1.5rem; align-items: start; }
+        .dash-col { display: grid; gap: 1.5rem; }
+        @media (max-width: 860px) { .dash-grid { grid-template-columns: 1fr; } }
+        /* Six tiles: one row when wide, two rows of three, then three rows of two. Never a lone tile on its own row. */
+        .dash-stats { grid-template-columns: repeat(6, 1fr); }
+        @media (max-width: 1100px) { .dash-stats { grid-template-columns: repeat(3, 1fr); } }
+        @media (max-width: 560px) { .dash-stats { grid-template-columns: repeat(2, 1fr); } }
+        .dash-card h3 { margin: 0 0 0.25rem; font-size: 1.05rem; }
+        .dash-card .card-sub { margin: 0 0 1rem; font-size: 0.85rem; color: var(--text-muted); }
+        .card-foot { margin: 1rem 0 0; font-size: 0.9rem; }
+
+        .status-bar { display: flex; height: 14px; border-radius: 999px; overflow: hidden; background: var(--surface-raised); }
+        .status-bar span { display: block; min-width: 4px; }
+        .status-legend { list-style: none; padding: 0; margin: 1rem 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0.25rem 1rem; }
+        .status-legend a { display: flex; align-items: center; gap: 0.5rem; padding: 0.35rem 0.25rem; min-height: 2rem; border-radius: var(--radius-sm); color: var(--text); text-decoration: none; }
+        .status-legend a:hover, .status-legend a:focus-visible { background: var(--surface-raised); }
+        .status-legend .swatch { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+        .status-legend .count { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+        .status-legend .pct { color: var(--text-muted); font-size: 0.8rem; width: 3ch; text-align: right; font-variant-numeric: tabular-nums; }
+
+        .attention-list, .alert-feed { list-style: none; padding: 0; margin: 0; }
+        .attention-list li, .alert-feed li { display: flex; align-items: baseline; gap: 0.75rem; padding: 0.6rem 0; border-top: 1px solid var(--border); }
+        .attention-list li:first-child, .alert-feed li:first-child { border-top: 0; padding-top: 0; }
+        .attention-list .what { flex: 1; min-width: 0; }
+        .attention-list .what a { font-weight: 600; }
+        .attention-list .meta, .alert-feed .meta { display: block; font-size: 0.8rem; color: var(--text-muted); }
+        .attention-list .badge, .alert-feed .badge { flex: none; }
+        .alert-feed .msg { flex: 1; min-width: 0; }
+        .section-label { margin: 1.25rem 0 0.5rem; font-size: 0.8rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); }
+        .section-label:first-of-type { margin-top: 0; }
+
+        .map-toggle { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+        .map-toggle .btn-sm { min-height: 2rem; }
+        .map-toggle .btn[aria-pressed="true"] { background: var(--primary); color: var(--primary-text); }
+        .map-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 0.75rem; margin-bottom: 0.75rem; }
+        #dash-map { height: 380px; border-radius: var(--radius); background: var(--surface-raised); }
+    </style>
+
     <div class="page-header">
         <h2>
             <svg class="page-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M12 20V4M20 20v-7"/></svg>
@@ -10,57 +49,232 @@
         </h2>
     </div>
 
-    <div class="stats-row">
-        <div class="stat-tile stat-primary">
+    <div class="stats-row dash-stats">
+        <a class="stat-tile stat-link stat-primary" href="/projects">
             <div class="stat-value" id="stat-total">&mdash;</div>
-            <div class="stat-label">Total Projects</div>
-        </div>
-        <div class="stat-tile stat-info">
+            <div class="stat-label">Projects tracked</div>
+        </a>
+        <a class="stat-tile stat-link stat-info" href="/projects?status=IN_PROGRESS">
             <div class="stat-value" id="stat-inprogress">&mdash;</div>
-            <div class="stat-label">In Progress</div>
-        </div>
-        <div class="stat-tile stat-danger">
+            <div class="stat-label">In progress</div>
+        </a>
+        <a class="stat-tile stat-link stat-danger" href="/projects?status=DELAYED">
             <div class="stat-value" id="stat-delayed">&mdash;</div>
             <div class="stat-label">Delayed</div>
+        </a>
+        <a class="stat-tile stat-link stat-success" href="/projects?status=COMPLETED">
+            <div class="stat-value" id="stat-completed">&mdash;</div>
+            <div class="stat-label">Completed</div>
+        </a>
+        <div class="stat-tile stat-primary">
+            <div class="stat-value" id="stat-budget">&mdash;</div>
+            <div class="stat-label" id="stat-budget-label">Total budget</div>
         </div>
-        <div class="stat-tile stat-warning">
+        <a class="stat-tile stat-link stat-warning" href="/alerts">
             <div class="stat-value" id="stat-alerts">&mdash;</div>
-            <div class="stat-label">Unread Alerts</div>
-        </div>
+            <div class="stat-label">Unread alerts</div>
+        </a>
     </div>
 
-    <div class="grid-2">
-        <div>
-            <h3 class="mt-0">Quick Links</h3>
-            <div class="card flex gap-2">
-                <a th:href="@{/projects}" class="btn btn-primary btn-sm">View Projects</a>
-                <a th:href="@{/alerts}" class="btn btn-secondary btn-sm">View Alerts</a>
-            </div>
+    <div class="dash-grid">
+        <div class="dash-col">
+        <section class="card dash-card" aria-labelledby="breakdown-title">
+            <h3 id="breakdown-title">Projects by status</h3>
+            <p class="card-sub">Pick a status to see those projects.</p>
+            <div id="status-bar" class="status-bar" aria-hidden="true"></div>
+            <ul id="status-legend" class="status-legend"><li class="text-muted text-sm">Loading&hellip;</li></ul>
+            <p id="review-note" class="card-foot text-muted" hidden></p>
+        </section>
+        <section class="card dash-card" aria-labelledby="alerts-title">
+            <h3 id="alerts-title">Latest alerts</h3>
+            <p class="card-sub">Missed deadlines, status changes and end-date requests, newest first.</p>
+            <ul id="alert-feed" class="alert-feed"><li class="text-muted text-sm">Loading&hellip;</li></ul>
+            <p class="card-foot mb-0"><a th:href="@{/alerts}">See all alerts &rarr;</a></p>
+        </section>
         </div>
-        <div>
-            <h3 class="mt-0">System Status</h3>
-            <div class="card">
-                <p class="mt-0 mb-0 text-muted text-sm">
-                    Milestone alert scan runs daily at midnight.<br/>
-                    All user actions are automatically logged.
-                </p>
-            </div>
-        </div>
+
+        <section class="card dash-card" aria-labelledby="attention-title">
+            <h3 id="attention-title">Needs attention</h3>
+            <p class="card-sub">Late projects first, then projects whose end date is in the next 30 days.</p>
+            <div id="attention"><p class="text-muted text-sm mb-0">Loading&hellip;</p></div>
+        </section>
     </div>
+
+    <section class="card dash-card mb-4" aria-labelledby="map-title">
+        <div class="map-head">
+            <div>
+                <h3 id="map-title">Where the projects are</h3>
+                <p id="lens-help" class="card-sub mb-0">Hotter areas have more projects.</p>
+            </div>
+            <div class="map-toggle" role="group" aria-label="Heat map metric">
+                <button type="button" class="btn btn-secondary btn-sm" data-metric="density" aria-pressed="true" onclick="setHeatMetric('density')">Projects</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-metric="budget" aria-pressed="false" onclick="setHeatMetric('budget')">Budget</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-metric="delays" aria-pressed="false" onclick="setHeatMetric('delays')">Delays</button>
+            </div>
+        </div>
+        <div id="dash-map" role="region" aria-label="Heat map of projects. The Needs attention list above has the same late projects as text."></div>
+        <p class="card-foot mb-0"><span id="unmapped-note" class="text-muted"></span> <a th:href="@{/projects}">Open the full map and project list &rarr;</a></p>
+    </section>
+
 
     <script>
         const token = localStorage.getItem('trackph-token') || '';
         const headers = token ? {'Authorization': 'Bearer ' + token} : {};
 
+        // Order and colours follow a project's life: not started, working, late, done, stopped.
+        const STATUSES = [
+            ['PLANNED', 'Planned', '#a1a1aa'],
+            ['IN_PROGRESS', 'In progress', 'var(--info)'],
+            ['DELAYED', 'Delayed', 'var(--danger)'],
+            ['COMPLETED_EARLY', 'Completed early', '#1e8449'],
+            ['COMPLETED', 'Completed', 'var(--success)'],
+            ['COMPLETED_LATE', 'Completed late', 'var(--warning)'],
+            ['CANCELLED', 'Cancelled', '#5b5b63']
+        ];
+        const statusBadge = {
+            PLANNED: 'badge-secondary', IN_PROGRESS: 'badge-info', DELAYED: 'badge-danger',
+            COMPLETED: 'badge-success', COMPLETED_EARLY: 'badge-success', COMPLETED_LATE: 'badge-warning', CANCELLED: 'badge-secondary'
+        };
+        const severityBadge = { HIGH: 'badge-danger', MEDIUM: 'badge-warning', LOW: 'badge-secondary' };
+
+        function shortMoney(n) {
+            const trim = v => String(+v.toFixed(2));
+            if (n >= 1e9) return '₱' + trim(n / 1e9) + 'B';
+            if (n >= 1e5) return '₱' + trim(n / 1e6) + 'M';
+            if (n >= 1e3) return '₱' + trim(n / 1e3) + 'K';
+            return '₱' + n;
+        }
+        const today = new Date(new Date().toDateString());
+        const daysFromToday = d => Math.round((new Date(d + 'T00:00') - today) / 86400000);
+        const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
         fetch('/api/v1/dashboard', { headers })
             .then(r => r.json())
+            .then(data => { if (data.status === 'success') document.getElementById('stat-alerts').textContent = data.data.unreadAlerts; });
+
+        // ponytail: everything below is worked out in the browser from one project list. Fine for hundreds of
+        // projects; past a couple of thousand, move these counts into DashboardService.
+        fetch('/api/v1/projects?size=2000', { headers })
+            .then(r => r.json())
             .then(data => {
-                if (data.status !== 'success') return;
-                const d = data.data;
-                document.getElementById('stat-total').textContent      = d.totalProjects;
-                document.getElementById('stat-inprogress').textContent = d.inProgressProjects;
-                document.getElementById('stat-delayed').textContent    = d.delayedProjects;
-                document.getElementById('stat-alerts').textContent     = d.unreadAlerts;
+                const projects = data.data?.content ?? [];
+                renderStats(projects);
+                renderBreakdown(projects);
+                renderAttention(projects);
+                initMap(projects);
+            });
+
+        function renderStats(projects) {
+            const count = s => projects.filter(p => p.status === s).length;
+            document.getElementById('stat-total').textContent = projects.length;
+            document.getElementById('stat-inprogress').textContent = count('IN_PROGRESS');
+            document.getElementById('stat-delayed').textContent = count('DELAYED');
+            document.getElementById('stat-completed').textContent = projects.filter(p => p.status.startsWith('COMPLETED')).length;
+            const live = projects.filter(p => p.status !== 'CANCELLED' && p.budget != null);
+            document.getElementById('stat-budget').textContent = shortMoney(live.reduce((sum, p) => sum + Number(p.budget), 0));
+            document.getElementById('stat-budget-label').textContent = 'Budget, not counting cancelled';
+        }
+
+        function renderBreakdown(projects) {
+            const total = projects.length;
+            const rows = STATUSES.map(([key, label, color]) => ({ key, label, color, n: projects.filter(p => p.status === key).length }));
+            document.getElementById('status-bar').innerHTML = rows.filter(r => r.n)
+                .map(r => `<span style="flex:${r.n};background:${r.color}" title="${r.label}: ${r.n}"></span>`).join('');
+            // The list carries the real numbers; the bar above is only a picture of them.
+            document.getElementById('status-legend').innerHTML = rows.map(r => {
+                // The projects page groups the three completed kinds under one filter.
+                const filter = r.key.startsWith('COMPLETED') ? 'COMPLETED' : r.key;
+                return `<li><a href="/projects?status=${filter}">
+                    <span class="swatch" style="background:${r.color}" aria-hidden="true"></span>${r.label}
+                    <span class="count">${r.n}</span><span class="pct">${total ? Math.round(r.n * 100 / total) : 0}%</span>
+                </a></li>`;
+            }).join('');
+            const unreviewed = projects.filter(p => p.needsReview).length;
+            const note = document.getElementById('review-note');
+            note.hidden = !unreviewed;
+            note.textContent = `${plural(unreviewed, 'project')} show a * because some proof behind the status hasn't been reviewed yet.`;
+        }
+
+        function renderAttention(projects) {
+            const late = projects.filter(p => p.status === 'DELAYED')
+                .sort((a, b) => (a.endDate ?? '').localeCompare(b.endDate ?? ''));
+            const soon = projects.filter(p => ['PLANNED', 'IN_PROGRESS'].includes(p.status) && p.endDate)
+                .map(p => ({ p, days: daysFromToday(p.endDate) }))
+                .filter(x => x.days >= 0 && x.days <= 30)
+                .sort((a, b) => a.days - b.days);
+            const el = document.getElementById('attention');
+            if (!late.length && !soon.length) {
+                el.innerHTML = '<p class="text-muted text-sm mb-0">Nothing is late, and no project ends in the next 30 days.</p>';
+                return;
+            }
+            const item = (p, meta) => `<li><span class="what"><a href="/projects/${p.id}">${esc(p.name)}</a>
+                <span class="meta">${esc(p.agencyName ?? '')}${p.location ? ' · ' + esc(p.location) : ''} · ${meta}</span></span>
+                <span class="badge ${statusBadge[p.status]}">${statusLabel(p.status, p.needsReview)}</span></li>`;
+            const lateMeta = p => {
+                if (!p.endDate) return 'no end date';
+                const over = -daysFromToday(p.endDate);
+                return over > 0 ? `${plural(over, 'day')} past the end date` : `ends ${fmtDate(p.endDate)}, overdue milestones`;
+            };
+            el.innerHTML =
+                (late.length ? `<p class="section-label">Delayed (${late.length})</p><ul class="attention-list">${late.slice(0, 6).map(p => item(p, lateMeta(p))).join('')}</ul>` : '')
+                + (late.length > 6 ? `<p class="text-sm mt-2 mb-0"><a href="/projects?status=DELAYED">All ${late.length} delayed projects &rarr;</a></p>` : '')
+                + (soon.length ? `<p class="section-label">Ending soon (${soon.length})</p><ul class="attention-list">${soon.slice(0, 5).map(x => item(x.p, x.days === 0 ? 'ends today' : `ends in ${plural(x.days, 'day')}`)).join('')}</ul>` : '');
+        }
+
+        let heatLayer = null, currentMetric = 'density';
+        const LENS_HELP = {
+            density: 'Hotter areas have more projects.',
+            budget: 'Hotter areas hold more money.',
+            delays: 'Hotter areas have more overdue work.'
+        };
+
+        function initMap(projects) {
+            const mapEl = document.getElementById('dash-map');
+            TrackPHMaps.load().then(L => {
+                const map = L.map(mapEl, { scrollWheelZoom: false }).setView([12.8797, 121.7740], 5);
+                TrackPHMaps.baseLayer().addTo(map);
+                // Same fade fix as the projects page: anchor leaflet.heat's fade to the zooms this map actually uses.
+                heatLayer = L.heatLayer([], { radius: 28, blur: 20, maxZoom: 10, minOpacity: 0.3 }).addTo(map);
+                const mapped = projects.filter(p => p.geocodeStatus === 'DONE' && p.latitude != null && p.longitude != null);
+                mapped.forEach(p => L.circleMarker([p.latitude, p.longitude], { radius: 5, weight: 1, color: '#fff', fillColor: '#DA1219', fillOpacity: 0.9 })
+                    .addTo(map)
+                    .bindPopup(`<strong><a href="/projects/${p.id}">${esc(p.name)}</a></strong><br>${esc(p.location ?? '')}<br>${statusLabel(p.status, p.needsReview)}`));
+                if (mapped.length) map.fitBounds(mapped.map(p => [p.latitude, p.longitude]), { padding: [30, 30], maxZoom: 11 });
+                const unmapped = projects.length - mapped.length;
+                document.getElementById('unmapped-note').textContent = unmapped ? `${plural(unmapped, 'project')} not on the map yet.` : '';
+                loadHeatLayer();
+            }).catch(() => TrackPHMaps.unavailable(mapEl));
+        }
+
+        function loadHeatLayer() {
+            if (!heatLayer) return;
+            const metric = currentMetric;
+            fetch('/api/v1/projects/heatmap?metric=' + metric, { headers })
+                .then(r => r.json())
+                .then(data => {
+                    if (metric !== currentMetric) return; // switched lens mid-request
+                    heatLayer.setLatLngs((data.data ?? []).map(pt => [pt.latitude, pt.longitude, pt.weight]));
+                });
+        }
+
+        function setHeatMetric(metric) {
+            currentMetric = metric;
+            document.getElementById('lens-help').textContent = LENS_HELP[metric];
+            document.querySelectorAll('.map-toggle .btn').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.metric === metric)));
+            loadHeatLayer();
+        }
+
+        fetch('/api/v1/alerts?size=5&sort=triggeredAt,desc', { headers })
+            .then(r => r.json())
+            .then(data => {
+                const alerts = data.data?.content ?? [];
+                const el = document.getElementById('alert-feed');
+                if (!alerts.length) { el.innerHTML = '<li class="text-muted text-sm">No alerts yet.</li>'; return; }
+                el.innerHTML = alerts.map(a => `<li>
+                    <span class="badge ${severityBadge[a.severity] || 'badge-secondary'}">${esc(a.severity)}</span>
+                    <span class="msg">${a.projectId ? `<a href="/projects/${a.projectId}">${esc(a.message)}</a>` : esc(a.message)}
+                        <span class="meta">${new Date(a.triggeredAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</span></span>
+                </li>`).join('');
             });
     </script>
 </main>

@@ -33,22 +33,22 @@
     </div>
 
     <div class="stats-row">
-        <div class="stat-tile stat-primary">
-            <div class="stat-value" id="stat-total">&mdash;</div>
-            <div class="stat-label">Total Projects</div>
-        </div>
-        <div class="stat-tile stat-info">
-            <div class="stat-value" id="stat-inprogress">&mdash;</div>
-            <div class="stat-label">In Progress</div>
-        </div>
-        <div class="stat-tile stat-danger">
-            <div class="stat-value" id="stat-delayed">&mdash;</div>
-            <div class="stat-label">Delayed</div>
-        </div>
-        <div class="stat-tile stat-success">
-            <div class="stat-value" id="stat-completed">&mdash;</div>
-            <div class="stat-label">Completed</div>
-        </div>
+        <button type="button" class="stat-tile stat-link stat-primary" data-status="" aria-pressed="false" aria-controls="projects-table" onclick="setStatusFilter(this.dataset.status)">
+            <span class="stat-value" id="stat-total">&mdash;</span>
+            <span class="stat-label">Total Projects</span>
+        </button>
+        <button type="button" class="stat-tile stat-link stat-info" data-status="IN_PROGRESS" aria-pressed="false" aria-controls="projects-table" onclick="setStatusFilter(this.dataset.status)">
+            <span class="stat-value" id="stat-inprogress">&mdash;</span>
+            <span class="stat-label">In Progress</span>
+        </button>
+        <button type="button" class="stat-tile stat-link stat-danger" data-status="DELAYED" aria-pressed="false" aria-controls="projects-table" onclick="setStatusFilter(this.dataset.status)">
+            <span class="stat-value" id="stat-delayed">&mdash;</span>
+            <span class="stat-label">Delayed</span>
+        </button>
+        <button type="button" class="stat-tile stat-link stat-success" data-status="COMPLETED" aria-pressed="false" aria-controls="projects-table" onclick="setStatusFilter(this.dataset.status)">
+            <span class="stat-value" id="stat-completed">&mdash;</span>
+            <span class="stat-label">Completed</span>
+        </button>
     </div>
 
     <style>
@@ -176,6 +176,7 @@
             }
             const q = document.getElementById('project-search').value.trim().toLowerCase();
             const status = document.getElementById('status-filter').value;
+            document.querySelectorAll('.stat-link[data-status]').forEach(t => t.setAttribute('aria-pressed', String(t.dataset.status === status)));
             const shown = list.filter(p =>
                 (!q || [p.name, p.agencyName, p.location].some(v => (v ?? '').toLowerCase().includes(q)))
                 && (!status || p.status === status || (status === 'COMPLETED' && p.status.startsWith('COMPLETED'))));
@@ -197,7 +198,16 @@
             `).join('');
         }
         document.getElementById('project-search').addEventListener('input', () => renderProjects(ordered));
-        document.getElementById('status-filter').addEventListener('change', () => renderProjects(ordered));
+        document.getElementById('status-filter').addEventListener('change', e => setStatusFilter(e.target.value));
+        function setStatusFilter(status) {
+            document.getElementById('status-filter').value = status;
+            // Keeps the address shareable and in step with what's shown, without adding a history entry per click.
+            history.replaceState(null, '', status ? '?status=' + status : location.pathname);
+            renderProjects(ordered);
+        }
+        // The dashboard's status breakdown links here as /projects?status=DELAYED.
+        const presetStatus = new URLSearchParams(location.search).get('status');
+        if (presetStatus) document.getElementById('status-filter').value = presetStatus;
 
         let projects = [];
 

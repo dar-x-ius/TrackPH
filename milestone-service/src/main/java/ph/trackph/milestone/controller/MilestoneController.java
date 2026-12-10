@@ -13,6 +13,7 @@ import ph.trackph.milestone.dto.response.MilestoneResponse;
 import ph.trackph.milestone.service.MilestoneService;
 import ph.trackph.milestone.util.ApiResponse;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @Tag(name = "Milestones", description = "Milestone tracking and progress reporting")
@@ -47,6 +48,25 @@ public class MilestoneController {
     @Operation(summary = "Submit a progress report for a milestone (owning agency or ADMIN only)")
     public ResponseEntity<ApiResponse<MilestoneResponse>> submitReport(@PathVariable Long id, @Valid @RequestBody MilestoneRequest request, Authentication auth) {
         return ResponseEntity.ok(ApiResponse.success("Report submitted", milestoneService.submitReport(id, request, (Long) auth.getPrincipal(), isAdmin(auth))));
+    }
+
+    @DeleteMapping("/api/v1/milestones/{id}")
+    @Operation(summary = "Archive a milestone and its proofs (owning agency or ADMIN; agency blocked once a proof is verified)")
+    public ResponseEntity<ApiResponse<Void>> delete(@PathVariable Long id, Authentication auth) {
+        milestoneService.delete(id, (Long) auth.getPrincipal(), isAdmin(auth));
+        return ResponseEntity.ok(ApiResponse.success("Milestone archived", null));
+    }
+
+    @GetMapping("/api/v1/projects/{projectId}/milestones/archived")
+    @Operation(summary = "List a project's archived milestones (public, like the other archived lists)")
+    public ResponseEntity<ApiResponse<List<Map<String, Object>>>> listArchived(@PathVariable Long projectId) {
+        return ResponseEntity.ok(ApiResponse.success(milestoneService.findArchived(projectId)));
+    }
+
+    @PostMapping("/api/v1/milestones/{id}/restore")
+    @Operation(summary = "Restore an archived milestone and the proofs archived with it (ADMIN only)")
+    public ResponseEntity<ApiResponse<MilestoneResponse>> restore(@PathVariable Long id) {
+        return ResponseEntity.ok(ApiResponse.success("Milestone restored", milestoneService.restore(id)));
     }
 
     private boolean isAdmin(Authentication auth) {

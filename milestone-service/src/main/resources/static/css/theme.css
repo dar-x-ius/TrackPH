@@ -364,6 +364,14 @@ a:hover { color: var(--primary-dark); text-decoration: underline; }
 /* The left-accent border stays full-saturation --primary (a thin bar, not a readability concern);
    only the big bold number text gets the eye-friendlier --text-accent in dark mode. */
 .stat-primary .stat-value { color: var(--text-accent); }
+/* A tile that opens or sets a project filter: an <a> on the dashboard, a <button> on the projects page. */
+.stat-link { display: block; width: 100%; font: inherit; text-align: left; color: inherit; text-decoration: none; cursor: pointer;
+    transition: box-shadow var(--transition), transform var(--transition); }
+.stat-link .stat-value, .stat-link .stat-label { display: block; }
+.stat-link:hover { box-shadow: var(--shadow-raised); transform: translateY(-1px); }
+.stat-link:focus-visible { box-shadow: var(--focus-ring); }
+.stat-link[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--stat-color, var(--primary)); }
+@media (prefers-reduced-motion: reduce) { .stat-link:hover { transform: none; } }
 
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
 @media (max-width: 720px) { .grid-2 { grid-template-columns: 1fr; } }
