@@ -9,9 +9,11 @@ import ph.trackph.milestone.model.AppSetting;
 import ph.trackph.milestone.model.Attachment;
 import ph.trackph.milestone.model.Milestone;
 import ph.trackph.milestone.model.ProofVote;
+import ph.trackph.milestone.model.ProofVoteEvent;
 import ph.trackph.milestone.model.User;
 import ph.trackph.milestone.repository.AppSettingRepository;
 import ph.trackph.milestone.repository.AttachmentRepository;
+import ph.trackph.milestone.repository.ProofVoteEventRepository;
 import ph.trackph.milestone.repository.ProofVoteRepository;
 import ph.trackph.milestone.repository.UserRepository;
 import ph.trackph.milestone.util.AuditContext;
@@ -35,6 +37,7 @@ public class ReviewService {
 
     private final AttachmentRepository attachmentRepository;
     private final ProofVoteRepository voteRepository;
+    private final ProofVoteEventRepository eventRepository;
     private final UserRepository userRepository;
     private final AppSettingRepository settingRepository;
     private final StatusService statusService;
@@ -101,7 +104,9 @@ public class ReviewService {
             Boolean yourVote = viewer == null ? null : votes.stream()
                     .filter(v -> v.getVoter().getId().equals(viewer.getId())).map(ProofVote::isUpvote).findFirst().orElse(null);
             String blocked = viewer == null ? null : whyCannotVote(a, viewer);
-            return AttachmentResponse.from(a, votes.stream().map(AttachmentResponse.VoteView::from).toList(), yourVote, blocked);
+            List<AttachmentResponse.VoteView> history = eventRepository.findByAttachmentIdOrderByCreatedAtAscIdAsc(a.getId()).stream()
+                    .map(AttachmentResponse.VoteView::from).toList();
+            return AttachmentResponse.from(a, votes.stream().map(AttachmentResponse.VoteView::from).toList(), history, yourVote, blocked);
         }).toList();
     }
 
@@ -132,6 +137,7 @@ public class ReviewService {
         vote.setUpvote(upvote);
         vote.setReason(trimmed);
         vote = voteRepository.save(vote);
+        eventRepository.save(new ProofVoteEvent(attachmentId, voter, upvote, trimmed));
 
         recompute(attachment, minVotes());
         statusService.refreshMilestone(milestoneId);
@@ -176,10 +182,11 @@ public class ReviewService {
         return items;
     }
 
-    public ReviewService(final AttachmentRepository attachmentRepository, final ProofVoteRepository voteRepository, final UserRepository userRepository,
+    public ReviewService(final AttachmentRepository attachmentRepository, final ProofVoteRepository voteRepository, final ProofVoteEventRepository eventRepository, final UserRepository userRepository,
                          final AppSettingRepository settingRepository, final StatusService statusService, final AuditContext auditContext) {
         this.attachmentRepository = attachmentRepository;
         this.voteRepository = voteRepository;
+        this.eventRepository = eventRepository;
         this.userRepository = userRepository;
         this.settingRepository = settingRepository;
         this.statusService = statusService;

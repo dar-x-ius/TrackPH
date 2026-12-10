@@ -362,6 +362,5 @@ class StatusWiringTest {
         assertTrue(MilestoneResponse.from(milestoneRepository.findById(m.getId()).orElseThrow()).needsReview());
         Project reloaded = projectRepository.findById(p.getId()).orElseThrow();
         assertTrue(ProjectResponse.from(reloaded).needsReview());
-        assertTrue(ProjectResponse.publicView(reloaded).needsReview());
     }
 }

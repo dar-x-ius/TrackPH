@@ -133,3 +133,15 @@ Checked against a throwaway MySQL schema (V1 to V16 ran, Hibernate validation pa
 
 Found while testing, then fixed: `GeocodingScheduler` loaded projects, waited on Nominatim, then saved the whole rows back, so a status written in between got overwritten with the old one until the next refresh. It showed up on a fresh seed as a project reading `*IN_PROGRESS` instead of DELAYED. It now writes only the geocode columns, and drops the result if the address changed or a manual pin landed during the lookup (`GeocodingSchedulerTest`).
 
+## 13. Project page facts, required fields, and a visible vote trail — DONE (2026-12-10)
+
+The project page now shows who is responsible, the location, the budget and a small map, beside the dates. Budgets are public for everyone now; they were already on the map's Budget lens, so hiding them from the list only confused people. A project that never got placed on the map says so and asks for a pin. Older agency accounts have no agency name, so the page falls back to the person's name, then the login.
+
+Projects used to need only a name. Now the description, location, both dates and a budget above zero are required, in the forms and in the API. We didn't add database constraints: one live project (Road Widening, #29) has no dates or budget, and we can't make those up. It shows a "Missing" warning until its next edit fills them in. Agency accounts created from the admin panel now need an agency name. Milestones already required a due date.
+
+Proof cards were rebuilt: bigger text, upload time with hours, a "Newest" tag, an inline reason box in place of the browser prompt, and a vote history. Every vote and change of vote is now its own row in `proof_vote_events` (`V17`), so a flipped assessment stays on the page. The audit log page also spells vote rows out ("Changed vote on proof #24 from rejected to looks right") instead of "Updated ProofVote #6".
+
+Checked against a copy of the real database: V17 ran and rebuilt proof 24's three votes in order, the page showed them, a rejection from the new form saved and updated the status, and the API refused a project with no dates or budget.
+
+For later: a COMPLETED_EARLY label. The app can't yet tell "finished early" from "more milestones coming", so it needs a reviewed "mark project finished" claim from the owner first.
+

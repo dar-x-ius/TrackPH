@@ -13,11 +13,11 @@
             </div>
             <div class="form-group">
                 <label class="form-label" for="description">Description</label>
-                <textarea id="description" class="form-control" rows="3"></textarea>
+                <textarea id="description" class="form-control" rows="3" required></textarea>
             </div>
             <div class="form-group">
                 <label class="form-label" for="location">Location</label>
-                <input type="text" id="location" class="form-control"/>
+                <input type="text" id="location" class="form-control" required/>
             </div>
             <div class="form-group">
                 <label class="form-label">Pin on Map (optional &mdash; leave blank to auto-locate from the text above)</label>
@@ -26,16 +26,16 @@
             <div class="grid-2">
                 <div class="form-group">
                     <label class="form-label" for="startDate">Start Date</label>
-                    <input type="date" id="startDate" class="form-control"/>
+                    <input type="date" id="startDate" class="form-control" required/>
                 </div>
                 <div class="form-group">
                     <label class="form-label" for="endDate">End Date</label>
-                    <input type="date" id="endDate" class="form-control"/>
+                    <input type="date" id="endDate" class="form-control" required/>
                 </div>
             </div>
             <div class="form-group">
                 <label class="form-label" for="budget">Budget</label>
-                <input type="number" id="budget" class="form-control" step="0.01"/>
+                <input type="number" id="budget" class="form-control" step="0.01" min="0.01" required/>
             </div>
             <div id="error" class="alert alert-danger" style="display:none;"></div>
             <button type="submit" class="btn btn-primary">Create Project</button>

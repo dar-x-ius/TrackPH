@@ -55,7 +55,7 @@ Opens at `http://localhost:8081`; Swagger UI (API docs) at `http://localhost:808
 
 | Role | Can do |
 |---|---|
-| `PUBLIC` | View projects and milestones (budget hidden), browse the public audit trail |
+| `PUBLIC` | View projects, milestones, budgets and proof votes, browse the public audit trail |
 | `REVIEWER` | Everything `PUBLIC` can do, plus vote on proofs. An ADMIN grants it to a citizen account; nobody can sign up as one |
 | `AGENCY` | All of the above, plus create/edit/report on projects and milestones it owns. It can vote on other agencies' proofs, never its own |
 | `ADMIN` | All of the above, across every agency, plus manage accounts, restore archived records and set how many votes a proof needs |

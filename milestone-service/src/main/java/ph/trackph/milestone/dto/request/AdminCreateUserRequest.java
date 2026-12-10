@@ -1,5 +1,6 @@
 package ph.trackph.milestone.dto.request;
 
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -18,4 +19,10 @@ public record AdminCreateUserRequest(
         @NotNull(message = "Role is required") User.Role role,
         String fullName,
         String agencyName) {
+
+    /** The agency name is what a project page shows as the entity responsible, so an agency account can't go without one. */
+    @AssertTrue(message = "Agency accounts need an agency name")
+    public boolean isAgencyNamedWhenNeeded() {
+        return role != User.Role.AGENCY || (agencyName != null && !agencyName.isBlank());
+    }
 }

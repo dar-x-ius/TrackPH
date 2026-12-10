@@ -37,10 +37,6 @@ public class ProjectService {
         return projectRepository.findAll(pageable).map(ProjectResponse::from);
     }
 
-    public Page<ProjectResponse> findAllPublic(Pageable pageable) {
-        return projectRepository.findAll(pageable).map(ProjectResponse::publicView);
-    }
-
     public ProjectResponse findById(Long id) {
         return ProjectResponse.from(getOrThrow(id));
     }

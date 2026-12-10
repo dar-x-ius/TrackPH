@@ -26,11 +26,9 @@ public class ProjectController {
     private final ProjectService projectService;
 
     @GetMapping
-    @Operation(summary = "List all projects (public view for guests, full view for auth users)")
-    public ResponseEntity<ApiResponse<Page<ProjectResponse>>> list(Authentication auth, Pageable pageable) {
-        boolean isPublic = auth == null || !auth.isAuthenticated() || auth.getAuthorities().contains(new SimpleGrantedAuthority("ROLE_PUBLIC"));
-        Page<ProjectResponse> page = isPublic ? projectService.findAllPublic(pageable) : projectService.findAll(pageable);
-        return ResponseEntity.ok(ApiResponse.success(page));
+    @Operation(summary = "List all projects. Budgets are public: this is a transparency platform.")
+    public ResponseEntity<ApiResponse<Page<ProjectResponse>>> list(Pageable pageable) {
+        return ResponseEntity.ok(ApiResponse.success(projectService.findAll(pageable)));
     }
 
     @GetMapping("/{id}")

@@ -184,4 +184,21 @@ class ReviewServiceTest {
 
         assertTrue(reviewService.queue(agency.getId()).stream().noneMatch(i -> i.attachmentId().equals(plain)));
     }
+
+    @Test
+    void changingYourVoteKeepsTheEarlierOneInTheHistory() throws Exception {
+        User agency = user(User.Role.AGENCY, "Agency A");
+        User reviewer = user(User.Role.REVIEWER, null);
+        Milestone m = milestone(agency, 30);
+        Long proof = upload(m, agency, Milestone.Claim.COMPLETED, new byte[]{1});
+
+        reviewService.vote(m.getId(), proof, reviewer.getId(), true, "Looks fine");
+        reviewService.vote(m.getId(), proof, reviewer.getId(), false, "Second look: wrong site");
+
+        var shown = reviewService.findByMilestone(m.getId(), null).get(0);
+        assertEquals(1, shown.votes().size());
+        assertEquals(2, shown.history().size());
+        assertTrue(shown.history().get(0).upvote());
+        assertEquals("Second look: wrong site", shown.history().get(1).reason());
+    }
 }
