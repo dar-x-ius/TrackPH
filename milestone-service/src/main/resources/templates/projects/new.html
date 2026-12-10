@@ -20,7 +20,7 @@
                 <input type="text" id="location" class="form-control" required/>
             </div>
             <div class="form-group">
-                <label class="form-label">Pin on Map (optional &mdash; leave blank to auto-locate from the text above)</label>
+                <label class="form-label">Pin on Map (moves to the address as you type; click or drag to adjust)</label>
                 <div id="location-picker" style="height:220px; border-radius:var(--radius); background:var(--surface-raised);"></div>
             </div>
             <div class="grid-2">
@@ -44,7 +44,8 @@
 
     <script>
         let pickedLat = null, pickedLng = null;
-        TrackPHMaps.initPinPicker('location-picker', null, (lat, lng) => { pickedLat = lat; pickedLng = lng; });
+        TrackPHMaps.attachAddressSearch(document.getElementById('location'),
+            TrackPHMaps.initPinPicker('location-picker', null, (lat, lng) => { pickedLat = lat; pickedLng = lng; }));
 
         document.getElementById('new-project-form').addEventListener('submit', function (e) {
             e.preventDefault();

@@ -12,6 +12,25 @@
         .proj-facts dd { margin: 0; overflow-wrap: anywhere; }
         .proj-map { height: 220px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface-raised); overflow: hidden; }
         .proj-map-empty { display: flex; align-items: center; justify-content: center; padding: 1rem; text-align: center; color: var(--text-muted); font-size: 0.9rem; }
+        #project-header:not(.editing) .edit-only, #project-header.editing .view-only { display: none !important; }
+        #project-header.editing { outline: 2px dashed var(--border); outline-offset: 0.5rem; border-radius: var(--radius); }
+        .edit-title { font-size: 1.4rem; font-weight: 600; flex: 1 1 20rem; max-width: 36rem; }
+        .edit-dates { display: flex; align-items: center; gap: 0.5rem; }
+        .edit-dates input { flex: 1 1 0; min-width: 0; width: auto; }
+        .edit-actions { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.5rem; }
+        /* Page-wide pass: small buttons stay at least 32px tall so they're easy to hit, and body text stays at 0.9rem+. */
+        #project-header .btn-sm, #milestones-container .btn-sm, .timeline-head .btn-sm { min-height: 2rem; }
+        .timeline-head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+        .timeline-progress { display: flex; align-items: center; gap: 0.6rem; font-size: 0.9rem; color: var(--text-muted); }
+        .timeline-progress progress { width: 10rem; height: 0.5rem; accent-color: var(--success); }
+        .milestone-title { font-size: 1.05rem; }
+        #milestones-container .milestone-meta { font-size: 0.9rem; margin-top: 0.15rem; }
+        .milestone-desc { font-size: 0.95rem; line-height: 1.55; margin: 0.5rem 0 0; }
+        .milestone-actions { margin-left: auto; display: flex; gap: 0.5rem; }
+        .upload-proof { margin-top: 0.75rem; padding: 0.75rem; border: 1px dashed var(--border); border-radius: var(--radius); }
+        .upload-proof-fields { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; }
+        .upload-proof-fields .form-group { margin: 0; }
+        .delete-locked { font-size: 0.85rem; color: var(--text-muted); }
         .proj-missing { border: 1px solid var(--warning-border); background: var(--warning-bg); color: var(--warning-text); border-radius: var(--radius-sm); padding: 0.5rem 0.75rem; font-size: 0.9rem; }
         /* Proof cards. Body text stays at 0.9rem or larger: the old all-0.75rem layout was hard to read. */
         .proof-card { display: flex; gap: 1rem; align-items: flex-start; padding: 0.85rem; margin-bottom: 0.75rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
@@ -37,71 +56,66 @@
     </style>
     <a th:href="@{/projects}" class="back-link">&larr; Back to Projects</a>
 
-    <div id="project-header" class="page-header" style="align-items: flex-start; flex-direction: column;">
-        <div class="flex items-center gap-3 flex-wrap">
-            <h2 class="mt-0 mb-0">
+    <!-- One header for reading and editing: Edit swaps each value for its input in the same spot. -->
+    <form id="project-header" class="page-header" style="align-items: flex-start; flex-direction: column;" onsubmit="saveProject(event)" novalidate>
+        <div class="flex items-center gap-3 flex-wrap" style="width:100%;">
+            <h2 class="mt-0 mb-0 view-only">
                 <svg class="page-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
                 <span id="proj-name">Loading&hellip;</span>
             </h2>
+            <input sec:authorize="hasAnyRole('AGENCY','ADMIN')" type="text" id="edit-name" class="form-control edit-only edit-title" aria-label="Project name" required/>
             <span id="proj-status" class="badge"></span>
-            <span id="proj-edited"></span>
-            <button sec:authorize="hasAnyRole('AGENCY','ADMIN')" class="btn btn-secondary btn-sm" onclick="toggleEditProject()">Edit</button>
-            <button sec:authorize="hasAnyRole('AGENCY','ADMIN')" id="cancel-project-btn" class="btn btn-secondary btn-sm" onclick="cancelProject()">Cancel project</button>
-            <button sec:authorize="hasAnyRole('AGENCY','ADMIN')" class="btn btn-secondary btn-sm" onclick="deleteProject()">Delete</button>
+            <span id="proj-edited" class="view-only"></span>
+            <button sec:authorize="hasAnyRole('AGENCY','ADMIN')" type="button" class="btn btn-secondary btn-sm view-only" onclick="toggleEditProject()">Edit</button>
+            <button sec:authorize="hasAnyRole('AGENCY','ADMIN')" type="button" id="cancel-project-btn" class="btn btn-secondary btn-sm view-only" onclick="cancelProject()">Cancel project</button>
+            <button sec:authorize="hasAnyRole('AGENCY','ADMIN')" type="button" class="btn btn-secondary btn-sm view-only" onclick="deleteProject()">Delete</button>
         </div>
-        <p id="proj-desc" class="text-muted mt-2"></p>
+        <p id="proj-desc" class="text-muted mt-2 view-only"></p>
+        <textarea sec:authorize="hasAnyRole('AGENCY','ADMIN')" id="edit-description" class="form-control edit-only mt-2" rows="3" aria-label="Description" required></textarea>
         <p id="proj-cancel-reason" class="text-muted mt-0"></p>
         <p id="proj-missing" class="proj-missing" hidden></p>
         <div class="proj-overview">
             <dl class="proj-facts">
                 <dt>Responsible</dt><dd id="proj-agency">&hellip;</dd>
-                <dt>Location</dt><dd id="proj-location">&hellip;</dd>
-                <dt>Budget</dt><dd id="proj-budget">&hellip;</dd>
-                <dt>Schedule</dt><dd id="proj-dates">&hellip;</dd>
+                <dt>Location</dt>
+                <dd>
+                    <span id="proj-location" class="view-only">&hellip;</span>
+                    <div sec:authorize="hasAnyRole('AGENCY','ADMIN')" class="edit-only"><input type="text" id="edit-location" class="form-control" aria-label="Location" required/></div>
+                </dd>
+                <dt>Budget</dt>
+                <dd>
+                    <span id="proj-budget" class="view-only">&hellip;</span>
+                    <input sec:authorize="hasAnyRole('AGENCY','ADMIN')" type="number" id="edit-budget" class="form-control edit-only" step="0.01" min="0.01" aria-label="Budget in pesos" required/>
+                </dd>
+                <dt>Schedule</dt>
+                <dd>
+                    <span id="proj-dates" class="view-only">&hellip;</span>
+                    <span sec:authorize="hasAnyRole('AGENCY','ADMIN')" class="edit-only edit-dates">
+                        <input type="date" id="edit-startDate" class="form-control" aria-label="Start date" required/>
+                        <span aria-hidden="true">&rarr;</span>
+                        <input type="date" id="edit-endDate" class="form-control" aria-label="End date" required/>
+                    </span>
+                </dd>
             </dl>
-            <div id="proj-map" class="proj-map" role="img" aria-label="Map of the project location"></div>
-        </div>
-        <p class="text-sm text-muted">* counted automatically, awaiting human check. Reviewers vote on each proof below; a rejected proof stops counting.</p>
-    </div>
-
-    <form sec:authorize="hasAnyRole('AGENCY','ADMIN')" id="edit-project-form" class="card" style="display:none; max-width:600px; margin-bottom:1.5rem;" onsubmit="saveProject(event)">
-        <div class="form-group">
-            <label class="form-label" for="edit-name">Name</label>
-            <input type="text" id="edit-name" class="form-control" required/>
-        </div>
-        <div class="form-group">
-            <label class="form-label" for="edit-description">Description</label>
-            <textarea id="edit-description" class="form-control" rows="3" required></textarea>
-        </div>
-        <div class="form-group">
-            <label class="form-label" for="edit-location">Location</label>
-            <input type="text" id="edit-location" class="form-control" required/>
-        </div>
-        <div class="form-group">
-            <label class="form-label">Pin on Map (optional &mdash; leave as-is to keep the current pin / auto-locate)</label>
-            <div id="edit-location-picker" style="height:220px; border-radius:var(--radius); background:var(--surface-raised);"></div>
-        </div>
-        <div class="grid-2">
-            <div class="form-group">
-                <label class="form-label" for="edit-startDate">Start Date</label>
-                <input type="date" id="edit-startDate" class="form-control" required/>
-            </div>
-            <div class="form-group">
-                <label class="form-label" for="edit-endDate">End Date</label>
-                <input type="date" id="edit-endDate" class="form-control" required/>
+            <div>
+                <div id="proj-map" class="proj-map view-only" role="img" aria-label="Map of the project location"></div>
+                <div sec:authorize="hasAnyRole('AGENCY','ADMIN')" id="edit-location-picker" class="proj-map edit-only" aria-label="Pin picker: click or drag to set the exact spot"></div>
             </div>
         </div>
-        <div class="form-group">
-            <label class="form-label" for="edit-budget">Budget</label>
-            <input type="number" id="edit-budget" class="form-control" step="0.01" min="0.01" required/>
+        <div sec:authorize="hasAnyRole('AGENCY','ADMIN')" class="edit-only edit-actions">
+            <button type="submit" class="btn btn-primary btn-sm">Save changes</button>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEditProject()">Discard</button>
+            <span id="edit-project-status" class="text-sm" role="status" aria-live="polite"></span>
         </div>
-        <button type="submit" class="btn btn-primary btn-sm">Save</button>
-        <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEditProject()">Cancel</button>
+        <p class="text-sm text-muted view-only">* counted automatically, awaiting human check. Reviewers vote on each proof below; a rejected proof stops counting.</p>
     </form>
 
-    <div class="flex justify-between items-center">
+    <div class="timeline-head">
         <h3 class="mb-0">Milestone Timeline</h3>
-        <button sec:authorize="hasAnyRole('AGENCY','ADMIN')" class="btn btn-primary btn-sm" onclick="toggleAddMilestone()">+ Add Milestone</button>
+        <div class="flex items-center gap-3 flex-wrap">
+            <div id="timeline-progress" class="timeline-progress" hidden></div>
+            <button sec:authorize="hasAnyRole('AGENCY','ADMIN')" type="button" class="btn btn-primary btn-sm" onclick="toggleAddMilestone()">+ Add Milestone</button>
+        </div>
     </div>
 
     <form sec:authorize="hasAnyRole('AGENCY','ADMIN')" id="add-milestone-form" class="card mt-4 mb-4" style="display:none;" onsubmit="addMilestone(event)">
@@ -162,8 +176,8 @@
                     badge.textContent = statusLabel(currentProject.status, currentProject.needsReview);
                     badge.className = 'badge ' + (statusBadge[currentProject.status] || 'badge-secondary');
                     const p = currentProject;
-                    document.getElementById('proj-dates').innerHTML = `${p.startDate ?? 'Not set'} &rarr; ${p.endDate ?? 'Not set'}`
-                        + (p.endDateExtended ? ` <span class="badge badge-warning">Extended</span> (originally ${p.originalEndDate})` : '');
+                    document.getElementById('proj-dates').innerHTML = `${fmtDate(p.startDate)} &rarr; ${fmtDate(p.endDate)}`
+                        + (p.endDateExtended ? ` <span class="badge badge-warning">Extended</span> (originally ${fmtDate(p.originalEndDate)})` : '');
                     document.getElementById('proj-agency').textContent = p.agencyName ?? '—';
                     document.getElementById('proj-location').textContent = p.location || 'Not set';
                     document.getElementById('proj-budget').textContent = p.budget != null
@@ -188,13 +202,13 @@
             const el = document.getElementById('proj-map');
             if (p.latitude == null || p.longitude == null) {
                 if (projectMap) { projectMap.remove(); projectMap = null; }
-                el.className = 'proj-map proj-map-empty';
+                el.className = 'proj-map proj-map-empty view-only';
                 el.textContent = p.geocodeStatus === 'PENDING'
                     ? 'Finding this address on the map. Check back in a minute.'
                     : 'This address could not be placed on the map. Edit the project and drop a pin.';
                 return;
             }
-            el.className = 'proj-map';
+            el.className = 'proj-map view-only';
             el.textContent = '';
             TrackPHMaps.load().then(L => {
                 if (projectMap) projectMap.remove();
@@ -232,7 +246,7 @@
             try { parsed = log.details ? JSON.parse(log.details) : null; } catch (e) { /* malformed details, show timestamp only */ }
             const lines = parsed ? diffLines(parsed.deleted ? null : parsed.before, parsed.deleted ?? parsed.after) : [];
             return `<div style="border-top:1px solid var(--border); padding:0.35rem 0;">
-                <div class="text-muted">${new Date(log.createdAt).toLocaleString()} &mdash; ${log.username ?? 'anonymous'}</div>
+                <div class="text-muted">${new Date(log.createdAt).toLocaleString()} &mdash; ${esc(log.username ?? 'anonymous')}</div>
                 ${lines.map(l => `<div style="margin-top:0.15rem;">${l}</div>`).join('')}
             </div>`;
         }
@@ -259,8 +273,8 @@
         }
 
         function toggleEditProject() {
-            const form = document.getElementById('edit-project-form');
-            if (form.style.display !== 'none') { form.style.display = 'none'; return; }
+            const header = document.getElementById('project-header');
+            if (header.classList.toggle('editing') === false) return;
             const p = currentProject;
             document.getElementById('edit-name').value = p.name ?? '';
             document.getElementById('edit-description').value = p.description ?? '';
@@ -268,16 +282,27 @@
             document.getElementById('edit-startDate').value = p.startDate ?? '';
             document.getElementById('edit-endDate').value = p.endDate ?? '';
             document.getElementById('edit-budget').value = p.budget ?? '';
-            form.style.display = 'block';
+            document.getElementById('edit-project-status').textContent = '';
+            editPickedLat = null; editPickedLng = null;
+            // Leaflet measures its box when it starts, so the picker can only start once edit mode has made it visible.
             if (!editPickerInitialized) {
                 editPickerInitialized = true;
                 const initial = p.latitude != null ? { lat: p.latitude, lng: p.longitude } : null;
-                TrackPHMaps.initPinPicker('edit-location-picker', initial, (lat, lng) => { editPickedLat = lat; editPickedLng = lng; });
+                TrackPHMaps.attachAddressSearch(document.getElementById('edit-location'),
+                    TrackPHMaps.initPinPicker('edit-location-picker', initial, (lat, lng) => { editPickedLat = lat; editPickedLng = lng; }));
             }
+            document.getElementById('edit-name').focus();
         }
 
         function saveProject(e) {
             e.preventDefault();
+            const form = e.target;
+            const status = document.getElementById('edit-project-status');
+            if (!form.checkValidity()) { form.reportValidity(); return; }
+            const button = form.querySelector('button[type="submit"]');
+            button.disabled = true;
+            status.style.color = '';
+            status.textContent = 'Saving...';
             fetch(`/api/v1/projects/${projectId}`, {
                 method: 'PUT',
                 headers: jsonHeaders,
@@ -295,10 +320,11 @@
                 .then(r => r.json().then(body => ({ ok: r.ok, body })))
                 .then(({ ok, body }) => {
                     if (!ok) throw new Error(body.message || 'Failed to update project');
-                    document.getElementById('edit-project-form').style.display = 'none';
+                    document.getElementById('project-header').classList.remove('editing');
                     loadProject();
                 })
-                .catch(err => alert(err.message));
+                .catch(err => { status.textContent = err.message; status.style.color = 'var(--danger-text)'; })
+                .finally(() => { button.disabled = false; });
         }
 
         function cancelProject() {
@@ -324,6 +350,19 @@
                 .catch(err => alert(err.message));
         }
 
+        /** "Due 15 Feb 2026" instead of "2026-02-15". Parsed as a local date so it can't slip a day in other time zones. */
+        function fmtDate(d) {
+            return d ? new Date(d + 'T00:00').toLocaleDateString(undefined, { dateStyle: 'medium' }) : 'Not set';
+        }
+
+        function showTimelineProgress(milestones) {
+            const el = document.getElementById('timeline-progress');
+            const done = milestones.filter(m => m.status === 'COMPLETED' || m.status === 'COMPLETED_LATE').length;
+            el.hidden = !milestones.length;
+            el.innerHTML = `<progress max="${milestones.length}" value="${done}" aria-hidden="true"></progress>
+                <span role="status">${done} of ${milestones.length} milestone${milestones.length === 1 ? '' : 's'} done</span>`;
+        }
+
         function loadMilestones() {
             fetch(`/api/v1/projects/${projectId}/milestones`, { headers })
                 .then(r => r.json())
@@ -334,22 +373,25 @@
                         container.innerHTML = '<div class="empty-state"><p>No milestones yet. Add the first one above.</p></div>';
                         return;
                     }
+                    showTimelineProgress(milestones);
                     container.innerHTML = milestones.map((m, i) => `
                         <div class="card milestone-item">
                             <div class="milestone-step">${i + 1}</div>
                             <div class="milestone-body">
                                 <div class="milestone-head">
-                                    <strong>${m.title}</strong>
+                                    <strong class="milestone-title">${esc(m.title)}</strong>
                                     <span id="ms-edited-${m.id}"></span>
                                     <span class="badge ${msBadge[m.status] || 'badge-secondary'}">${statusLabel(m.status, m.needsReview)}</span>
                                     ${m.delayDays > 0 ? `<span class="badge badge-danger">${m.delayDays}d overdue</span>` : ''}
                                     ${canManageMilestones ? `
-                                    <button class="btn btn-secondary btn-sm" style="margin-left:auto;" onclick="toggleEditMilestone(${m.id})">Edit</button>
-                                    <button class="btn btn-secondary btn-sm" onclick="toggleReportForm(${m.id})">Submit Report</button>
+                                    <span class="milestone-actions">
+                                        <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEditMilestone(${m.id})">Edit</button>
+                                        <button type="button" class="btn btn-secondary btn-sm" onclick="toggleReportForm(${m.id})">Submit report</button>
+                                    </span>
                                     ` : ''}
                                 </div>
-                                <div class="milestone-meta">Due: ${m.dueDate}${m.completedDate ? ', Completed: ' + m.completedDate : ''}</div>
-                                ${m.description ? `<p class="mt-2 mb-0 text-sm">${m.description}</p>` : ''}
+                                <div class="milestone-meta">Due ${fmtDate(m.dueDate)}${m.completedDate ? ` &middot; Completed ${fmtDate(m.completedDate)}` : ''}</div>
+                                ${m.description ? `<p class="milestone-desc">${esc(m.description)}</p>` : ''}
                                 ${canManageMilestones ? `
                                 <form id="edit-milestone-form-${m.id}" class="mt-3" style="display:none;" onsubmit="saveMilestone(event, ${m.id})">
                                     <div class="form-group">
@@ -374,30 +416,38 @@
                                     <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEditMilestone(${m.id})">Cancel</button>
                                 </form>
                                 <form id="report-form-${m.id}" class="mt-3" style="display:none;" onsubmit="submitReport(event, ${m.id})">
-                                    <textarea id="report-desc-${m.id}" class="form-control" placeholder="Progress notes..." rows="2">${m.description ?? ''}</textarea>
+                                    <label class="form-label" for="report-desc-${m.id}">Progress notes</label>
+                                    <textarea id="report-desc-${m.id}" class="form-control" rows="3">${esc(m.description ?? '')}</textarea>
                                     <button type="submit" class="btn btn-primary btn-sm mt-2">Save Report</button>
                                 </form>
                                 ` : ''}
                                 <div id="attachments-${m.id}" class="mt-3"></div>
-                                <p id="deleted-note-${m.id}" class="text-sm text-muted mt-1 mb-0"></p>
                                 ${role === 'AGENCY' ? `
-                                <form class="mt-2 flex gap-2 items-center" onsubmit="uploadAttachment(event, ${m.id})">
-                                    <input type="file" id="attach-file-${m.id}" class="form-control" style="width:auto;" required/>
-                                    <select id="attach-claim-${m.id}" class="form-control" style="width:auto;" required title="Your choice shows with a * until someone checks the proof">
-                                        <option value="IN_PROGRESS">Work in progress</option>
-                                        <option value="COMPLETED">Completed</option>
-                                    </select>
-                                    <button type="submit" class="btn btn-secondary btn-sm">Upload Proof</button>
+                                <form class="upload-proof" onsubmit="uploadAttachment(event, ${m.id})">
+                                    <div class="upload-proof-fields">
+                                        <div class="form-group">
+                                            <label class="form-label" for="attach-file-${m.id}">Add a proof (photo or document)</label>
+                                            <input type="file" id="attach-file-${m.id}" class="form-control" style="width:auto;" required/>
+                                        </div>
+                                        <div class="form-group">
+                                            <label class="form-label" for="attach-claim-${m.id}">This proof shows</label>
+                                            <select id="attach-claim-${m.id}" class="form-control" style="width:auto;" required>
+                                                <option value="IN_PROGRESS">Work in progress</option>
+                                                <option value="COMPLETED">Milestone completed</option>
+                                            </select>
+                                        </div>
+                                        <button type="submit" class="btn btn-primary btn-sm">Upload proof</button>
+                                    </div>
+                                    <p class="proof-meta mt-1 mb-0">The status shows with a * until a reviewer checks the proof.</p>
                                 </form>
                                 ` : ''}
-                                <button type="button" class="btn btn-secondary btn-sm mt-2" style="padding:0.1rem 0.4rem;" onclick="toggleArchivedAttachments(${m.id})">View Archived Attachments</button>
+                                <button type="button" class="btn btn-secondary btn-sm mt-3" aria-expanded="false" aria-controls="archived-attachments-${m.id}" onclick="toggleArchivedAttachments(${m.id})">View archived proofs</button>
                                 <div id="archived-attachments-${m.id}" class="mt-2 text-sm" style="display:none;"></div>
                             </div>
                         </div>
                     `).join('');
                     milestones.forEach(m => {
                         loadAttachments(m.id);
-                        loadDeletedNote(m.id);
                         loadEditHistory('Milestone', m.id, `ms-edited-${m.id}`);
                         if (!canManageMilestones) return;
                         document.getElementById(`edit-ms-title-${m.id}`).value = m.title;
@@ -540,11 +590,21 @@
                     </details>` : ''}
                     <div class="proof-actions">
                         ${voteControls(milestoneId, f)}
-                        ${(role === 'AGENCY' || role === 'ADMIN') ? `<button type="button" class="btn btn-secondary btn-sm" onclick="deleteAttachment(${milestoneId}, ${f.id})">Delete proof</button>` : ''}
+                        ${deleteControl(milestoneId, f)}
                     </div>
                     <div id="vote-form-slot-${f.id}"></div>
                 </div>
             </div>`;
+        }
+
+        /** A verified proof stays put for its owner: deleting it would quietly undo the reviewers' check. Admins can still remove one. */
+        function deleteControl(milestoneId, f) {
+            if (role !== 'AGENCY' && role !== 'ADMIN') return '';
+            if (role !== 'ADMIN' && f.reviewState === 'VERIFIED') {
+                return `<button type="button" class="btn btn-secondary btn-sm" disabled aria-describedby="delete-locked-${f.id}">Delete proof</button>
+                        <span id="delete-locked-${f.id}" class="delete-locked">Verified proofs can only be removed by an admin.</span>`;
+            }
+            return `<button type="button" class="btn btn-secondary btn-sm" onclick="deleteAttachment(${milestoneId}, ${f.id})">Delete proof</button>`;
         }
 
         /** Says why when an account can't vote, instead of hiding the buttons: an admin looking at their own upload should know why. */
@@ -611,17 +671,6 @@
             modal.style.display = 'flex';
         }
 
-        // The public trail: that a proof was deleted, never what it was.
-        function loadDeletedNote(milestoneId) {
-            fetch(`/api/v1/milestones/${milestoneId}/attachments/archived`, { headers })
-                .then(r => r.json())
-                .then(data => {
-                    const n = (data.data ?? []).length;
-                    document.getElementById(`deleted-note-${milestoneId}`).textContent =
-                        n ? `${n} proof${n === 1 ? '' : 's'} deleted. See archived attachments below.` : '';
-                });
-        }
-
         function uploadAttachment(e, milestoneId) {
             e.preventDefault();
             const input = document.getElementById(`attach-file-${milestoneId}`);
@@ -641,7 +690,7 @@
         }
 
         function deleteAttachment(milestoneId, attachmentId) {
-            if (!confirm('Delete this attachment?')) return;
+            if (!confirm('Delete this proof? It moves to the archive and stops counting toward the milestone status.')) return;
             fetch(`/api/v1/milestones/${milestoneId}/attachments/${attachmentId}`, { method: 'DELETE', headers })
                 .then(r => r.json().then(body => ({ ok: r.ok, body })))
                 .then(({ ok, body }) => {
@@ -655,6 +704,7 @@
             const el = document.getElementById(`archived-attachments-${milestoneId}`);
             const show = el.style.display === 'none';
             el.style.display = show ? 'block' : 'none';
+            document.querySelector(`[aria-controls="archived-attachments-${milestoneId}"]`).setAttribute('aria-expanded', String(show));
             if (show) loadArchivedAttachments(milestoneId);
         }
 
@@ -670,8 +720,8 @@
                     }
                     el.innerHTML = rows.map(a => `
                         <div class="flex items-center gap-2 mt-1">
-                            <span>Proof uploaded by ${a.uploadedByUsername}, <span class="text-muted">deleted ${a.deletedAt}</span></span>
-                            ${role === 'ADMIN' ? `<button type="button" class="btn btn-secondary btn-sm" style="padding:0.1rem 0.4rem;" onclick="restoreAttachment(${milestoneId}, ${a.id})">Restore</button>` : ''}
+                            <span>Proof uploaded by ${esc(a.uploadedByUsername)}, <span class="text-muted">deleted ${when(a.deletedAt)}</span></span>
+                            ${role === 'ADMIN' ? `<button type="button" class="btn btn-secondary btn-sm" onclick="restoreAttachment(${milestoneId}, ${a.id})">Restore</button>` : ''}
                         </div>
                     `).join('');
                 });

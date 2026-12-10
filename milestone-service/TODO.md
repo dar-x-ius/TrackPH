@@ -143,5 +143,8 @@ Proof cards were rebuilt: bigger text, upload time with hours, a "Newest" tag, a
 
 Checked against a copy of the real database: V17 ran and rebuilt proof 24's three votes in order, the page showed them, a rejection from the new form saved and updated the status, and the API refused a project with no dates or budget.
 
-For later: a COMPLETED_EARLY label. The app can't yet tell "finished early" from "more milestones coming", so it needs a reviewed "mark project finished" claim from the owner first.
+Follow-up tweaks the same day: the location field suggests real addresses as you type (Photon, see dev-guide "Maps & Geocoding") and previews the closest one on the map, and the project's Edit button now turns the header itself into the form instead of opening a separate one underneath. Photon's OSM data is thin on some Manila side streets (it doesn't know Gonzales Street in Paco), so clicking the map is still the fallback there.
 
+A UI/UX pass on the project page after that. Once reviewers verify a proof, its owner can't delete it any more (an admin still can): the button is greyed out with a note saying why, and `AttachmentService.delete` refuses it too, so it isn't only a front-end rule. The "N proofs deleted" line under each milestone is gone; the "View archived proofs" button still lists them. Otherwise: milestone titles, descriptions and archive names are now HTML-escaped (an agency could have put markup in a title), dates read "Apr 15, 2025" instead of ISO, the timeline shows "3 of 3 milestones done", small buttons are at least 32px tall, the upload and report forms have visible labels, and delete confirmations say what actually happens.
+
+For later: a COMPLETED_EARLY label. The app can't yet tell "finished early" from "more milestones coming", so it needs a reviewed "mark project finished" claim from the owner first.

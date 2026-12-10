@@ -201,4 +201,19 @@ class ReviewServiceTest {
         assertTrue(shown.history().get(0).upvote());
         assertEquals("Second look: wrong site", shown.history().get(1).reason());
     }
+
+    @Test
+    void theOwnerCantDeleteAProofOnceItIsVerified() throws Exception {
+        User agency = user(User.Role.AGENCY, "Agency A");
+        User reviewer = user(User.Role.REVIEWER, null);
+        User admin = user(User.Role.ADMIN, null);
+        Milestone m = milestone(agency, 30);
+        Long proof = upload(m, agency, Milestone.Claim.COMPLETED, new byte[]{7});
+        reviewService.vote(m.getId(), proof, reviewer.getId(), true, null);
+
+        var refused = assertThrows(UnauthorizedException.class, () -> attachmentService.delete(m.getId(), proof, agency.getId(), false));
+        assertTrue(refused.getMessage().contains("verified"));
+        attachmentService.delete(m.getId(), proof, admin.getId(), true);
+    }
 }
+

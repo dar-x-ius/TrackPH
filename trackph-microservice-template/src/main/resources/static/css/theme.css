@@ -769,3 +769,11 @@ main input:focus, main textarea:focus, main select:focus {
 .milestone-body { flex: 1; min-width: 0; }
 .milestone-head { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.25rem; flex-wrap: wrap; }
 .milestone-meta { font-size: 0.82rem; color: var(--text-muted); }
+
+/* Address search-as-you-type (TrackPHMaps.attachAddressSearch). Sits above the Leaflet panes (z-index 400+). */
+.address-suggestions { position: absolute; left: 0; right: 0; z-index: 1100; margin: 0.25rem 0 0; padding: 0.25rem 0; list-style: none;
+    background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: var(--shadow-raised); }
+.address-suggestions li { padding: 0.5rem 0.75rem; cursor: pointer; font-size: 0.9rem; line-height: 1.4; }
+.address-suggestions li:hover, .address-suggestions li[aria-selected="true"] { background: var(--surface-raised); }
+.address-status { margin: 0.3rem 0 0; font-size: 0.85rem; color: var(--text-muted); }
+

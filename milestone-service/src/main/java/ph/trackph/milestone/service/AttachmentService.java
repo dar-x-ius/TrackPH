@@ -100,6 +100,10 @@ public class AttachmentService {
         if (!requesterIsAdmin && !attachment.getUploadedBy().getId().equals(requesterId)) {
             throw new UnauthorizedException("Only the uploader or an admin can delete this attachment");
         }
+        // Once reviewers have verified a proof, the agency deleting it would quietly undo that check.
+        if (!requesterIsAdmin && attachment.getReviewState() == Attachment.ReviewState.VERIFIED) {
+            throw new UnauthorizedException("This proof was verified by reviewers. Only an admin can delete it now.");
+        }
         AttachmentResponse snapshot = AttachmentResponse.from(attachment);
         attachment.setDeletedAt(LocalDateTime.now());
         attachmentRepository.save(attachment);
