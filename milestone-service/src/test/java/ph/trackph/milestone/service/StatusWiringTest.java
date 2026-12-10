@@ -57,6 +57,7 @@ class StatusWiringTest {
     @Autowired AttachmentRepository attachmentRepository;
     @Autowired EntityManager entityManager;
     @Autowired AlertService alertService;
+    @Autowired ProofCategoryService proofCategoryService;
     @Autowired ph.trackph.milestone.repository.AuditLogRepository auditLogRepository;
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
 
@@ -576,5 +577,25 @@ class StatusWiringTest {
         assertEquals("COMPLETED", jdbcTemplate.queryForObject("SELECT claim FROM milestones WHERE id = ?", String.class, withProof.getId()));
         assertNull(jdbcTemplate.queryForObject("SELECT claim FROM milestones WHERE id = ?", String.class, onlyDeletedProof.getId()));
         assertEquals(p.getEndDate(), jdbcTemplate.queryForObject("SELECT original_end_date FROM projects WHERE id = ?", LocalDate.class, p.getId()));
+    }
+
+    @Test
+    void aCancelledProjectTakesNoNewMilestonesEditsReportsOrProofs() {
+        User agency = agency();
+        Project p = project(agency);
+        Milestone m = milestone(p, 10, 1);
+        projectService.cancel(p.getId(), "Funds pulled", agency.getId(), false);
+        LocalDate due = LocalDate.now().plusDays(10);
+        MockMultipartFile file = new MockMultipartFile("file", "proof.pdf", "application/pdf", new byte[]{4});
+
+        assertThrows(IllegalArgumentException.class, () -> milestoneService.create(p.getId(), new MilestoneRequest("New", null, due, 2), agency.getId(), false));
+        assertThrows(IllegalArgumentException.class, () -> milestoneService.update(m.getId(), new MilestoneRequest("Renamed", null, due, 1), agency.getId(), false));
+        assertThrows(IllegalArgumentException.class, () -> milestoneService.submitReport(m.getId(), new MilestoneRequest("Milestone 1", "late notes", due, 1), agency.getId(), false));
+        // Admins too: cancelling closes the record, it isn't an ownership rule.
+        Long category = proofCategoryService.create("Cancel test " + UUID.randomUUID().toString().substring(0, 8), null).id();
+        var refused = assertThrows(IllegalArgumentException.class, () -> attachmentService.upload(m.getId(), file, Milestone.Claim.IN_PROGRESS, category, agency.getId(), true));
+        assertTrue(refused.getMessage().contains("cancelled"), refused.getMessage());
+        assertEquals(0, attachmentRepository.countByMilestoneId(m.getId()));
+        assertDoesNotThrow(() -> milestoneService.delete(m.getId(), agency.getId(), false));
     }
 }

@@ -42,6 +42,7 @@ public class MilestoneService {
     public MilestoneResponse create(Long projectId, MilestoneRequest request, Long requesterId, boolean requesterIsAdmin) {
         Project project = projectRepository.findById(projectId).orElseThrow(() -> new ResourceNotFoundException("Project", projectId));
         requireOwnerOrAdmin(project, requesterId, requesterIsAdmin);
+        requireNotCancelled(project);
         Milestone milestone = new Milestone();
         milestone.setProject(project);
         applyRequest(milestone, request);
@@ -56,6 +57,7 @@ public class MilestoneService {
     public MilestoneResponse update(Long id, MilestoneRequest request, Long requesterId, boolean requesterIsAdmin) {
         Milestone milestone = getOrThrow(id);
         requireOwnerOrAdmin(milestone.getProject(), requesterId, requesterIsAdmin);
+        requireNotCancelled(milestone.getProject());
         MilestoneResponse before = MilestoneResponse.from(milestone);
         applyRequest(milestone, request);
         Milestone saved = milestoneRepository.save(milestone);
@@ -72,6 +74,7 @@ public class MilestoneService {
     public MilestoneResponse submitReport(Long id, MilestoneRequest request, Long requesterId, boolean requesterIsAdmin) {
         Milestone milestone = getOrThrow(id);
         requireOwnerOrAdmin(milestone.getProject(), requesterId, requesterIsAdmin);
+        requireNotCancelled(milestone.getProject());
         MilestoneResponse before = MilestoneResponse.from(milestone);
         applyRequest(milestone, request);
         alertService.createAlert(milestone.getProject(), milestone, Alert.AlertType.REPORT_SUBMITTED, "Progress report submitted for milestone \'" + milestone.getTitle() + "\'", Alert.Severity.LOW);
@@ -140,6 +143,16 @@ public class MilestoneService {
             }
             milestone.setLatitude(req.latitude());
             milestone.setLongitude(req.longitude());
+        }
+    }
+
+    /**
+     * A cancelled project is a closed record: its cancel reason explains why the work stopped, so new milestones,
+     * edits and reports after the fact would only blur it. Archiving still works, through delete.
+     */
+    static void requireNotCancelled(Project project) {
+        if (project.getStatus() == Project.Status.CANCELLED) {
+            throw new IllegalArgumentException("This project is cancelled, so its milestones can't change any more");
         }
     }
 

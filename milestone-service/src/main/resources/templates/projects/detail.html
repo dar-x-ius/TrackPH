@@ -11,6 +11,8 @@
         .proj-facts dt { color: var(--text-muted); font-weight: 500; }
         .proj-facts dd { margin: 0; overflow-wrap: anywhere; }
         .proj-map { height: 220px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface-raised); overflow: hidden; }
+        /* A cancelled project is a closed record: the server refuses new milestones, edits, reports and proofs, so don't offer them. */
+        body.project-cancelled .hide-if-cancelled { display: none !important; }
         .ms-pin-map { height: 220px; border-radius: var(--radius); border: 1px solid var(--border); background: var(--surface-raised); overflow: hidden; }
         .leaflet-marker-icon.ms-pin-icon { background: var(--primary); color: #fff; border: 2px solid #fff; border-radius: 50%; font: 700 12px/20px system-ui, sans-serif; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
         .proj-map-empty { display: flex; align-items: center; justify-content: center; padding: 1rem; text-align: center; color: var(--text-muted); font-size: 0.9rem; }
@@ -155,11 +157,11 @@
         <h3 class="mb-0">Milestone Timeline</h3>
         <div class="flex items-center gap-3 flex-wrap">
             <div id="timeline-progress" class="timeline-progress" hidden></div>
-            <button sec:authorize="hasAnyRole('AGENCY','ADMIN')" type="button" class="btn btn-primary btn-sm" onclick="toggleAddMilestone()">+ Add Milestone</button>
+            <button sec:authorize="hasAnyRole('AGENCY','ADMIN')" type="button" class="btn btn-primary btn-sm hide-if-cancelled" onclick="toggleAddMilestone()">+ Add Milestone</button>
         </div>
     </div>
 
-    <form sec:authorize="hasAnyRole('AGENCY','ADMIN')" id="add-milestone-form" class="card mt-4 mb-4" style="display:none;" onsubmit="addMilestone(event)">
+    <form sec:authorize="hasAnyRole('AGENCY','ADMIN')" id="add-milestone-form" class="card mt-4 mb-4 hide-if-cancelled" style="display:none;" onsubmit="addMilestone(event)">
         <div class="form-group">
             <label class="form-label" for="ms-title">Title</label>
             <input type="text" id="ms-title" class="form-control" required/>
@@ -226,7 +228,9 @@
                     badge.className = 'badge ' + (statusBadge[currentProject.status] || 'badge-secondary');
                     const p = currentProject;
                     document.getElementById('proj-dates').innerHTML = `${fmtDate(p.startDate)} &rarr; ${fmtDate(p.endDate)}`
-                        + (p.endDateExtended ? ` <span class="badge badge-warning">Extended</span> (originally ${fmtDate(p.originalEndDate)})` : '');
+                        + (p.endDateExtended ? ` <span class="badge badge-warning">Extended</span> (originally ${fmtDate(p.originalEndDate)})`
+                            // ISO dates compare correctly as strings.
+                            : p.originalEndDate && p.endDate && p.endDate < p.originalEndDate ? ` <span class="badge badge-success">Ended early</span> (originally ${fmtDate(p.originalEndDate)})` : '');
                     document.getElementById('proj-agency').textContent = p.agencyName ?? '—';
                     document.getElementById('proj-location').textContent = p.location || 'Not set';
                     document.getElementById('proj-budget').textContent = p.budget != null ? peso(p.budget) : 'Not set';
@@ -247,6 +251,7 @@
                     document.getElementById('proj-cancel-reason').textContent = cancelled && currentProject.cancelReason ? 'Cancelled: ' + currentProject.cancelReason : '';
                     const cancelBtn = document.getElementById('cancel-project-btn');
                     if (cancelBtn) cancelBtn.style.display = cancelled ? 'none' : '';
+                    document.body.classList.toggle('project-cancelled', cancelled);
                     loadEditHistory('Project', currentProject.id, 'proj-edited');
                 });
         }
@@ -588,8 +593,8 @@
                                     ${m.delayDays > 0 ? `<span class="badge badge-danger">${m.delayDays}d overdue</span>` : ''}
                                     ${canManageMilestones ? `
                                     <span class="milestone-actions">
-                                        <button type="button" class="btn btn-secondary btn-sm" onclick="toggleEditMilestone(${m.id})">Edit</button>
-                                        <button type="button" class="btn btn-secondary btn-sm" onclick="toggleReportForm(${m.id})">Submit report</button>
+                                        <button type="button" class="btn btn-secondary btn-sm hide-if-cancelled" onclick="toggleEditMilestone(${m.id})">Edit</button>
+                                        <button type="button" class="btn btn-secondary btn-sm hide-if-cancelled" onclick="toggleReportForm(${m.id})">Submit report</button>
                                         <button type="button" id="ms-delete-${m.id}" class="btn btn-secondary btn-sm" onclick="deleteMilestone(${m.id})">Delete</button>
                                     </span>
                                     <span id="ms-delete-locked-${m.id}" class="delete-locked" hidden>This milestone has a verified proof, so only an admin can delete it.</span>
@@ -634,7 +639,7 @@
                                 ` : ''}
                                 <div id="attachments-${m.id}" class="mt-3"></div>
                                 ${role === 'AGENCY' ? `
-                                <form class="upload-proof" onsubmit="uploadAttachment(event, ${m.id})">
+                                <form class="upload-proof hide-if-cancelled" onsubmit="uploadAttachment(event, ${m.id})">
                                     <div class="upload-proof-fields">
                                         <div class="form-group">
                                             <label class="form-label" for="attach-file-${m.id}">Add a proof (photo or document)</label>

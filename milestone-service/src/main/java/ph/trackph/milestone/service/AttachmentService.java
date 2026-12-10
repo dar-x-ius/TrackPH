@@ -9,6 +9,7 @@ import ph.trackph.milestone.exception.ResourceNotFoundException;
 import ph.trackph.milestone.exception.UnauthorizedException;
 import ph.trackph.milestone.model.Attachment;
 import ph.trackph.milestone.model.Milestone;
+import ph.trackph.milestone.model.Project;
 import ph.trackph.milestone.model.ProofCategory;
 import ph.trackph.milestone.repository.ProofCategoryRepository;
 import ph.trackph.milestone.model.User;
@@ -74,6 +75,9 @@ public class AttachmentService {
         Milestone milestone = milestoneRepository.findById(milestoneId).orElseThrow(() -> new ResourceNotFoundException("Milestone", milestoneId));
         if (!uploaderIsAdmin && !milestone.getProject().getAgency().getId().equals(uploaderId)) {
             throw new UnauthorizedException("Only the owning agency or an admin can attach proof to this milestone");
+        }
+        if (milestone.getProject().getStatus() == Project.Status.CANCELLED) {
+            throw new IllegalArgumentException("This project is cancelled, so it can't take new proofs");
         }
         User uploader = userRepository.findById(uploaderId).orElseThrow(() -> new ResourceNotFoundException("User", uploaderId));
 
