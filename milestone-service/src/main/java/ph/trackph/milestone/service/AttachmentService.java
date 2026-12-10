@@ -35,6 +35,7 @@ public class AttachmentService {
     private final AuditContext auditContext;
     private final JdbcTemplate jdbcTemplate;
     private final StatusService statusService;
+    private final ReviewService reviewService;
 
     public record FileDownload(byte[] content, String contentType, String filename) {
     }
@@ -44,10 +45,6 @@ public class AttachmentService {
         static AuditView of(AttachmentResponse r) {
             return new AuditView(r.id(), r.milestoneId(), r.contentType(), r.fileSize(), r.uploadedByUsername(), r.createdAt());
         }
-    }
-
-    public List<AttachmentResponse> findByMilestone(Long milestoneId) {
-        return attachmentRepository.findByMilestoneIdOrderByCreatedAtDesc(milestoneId).stream().map(AttachmentResponse::from).toList();
     }
 
     @Transactional
@@ -77,8 +74,10 @@ public class AttachmentService {
         attachment.setStoredFilename(fileStorageService.store(file, extension));
         attachment.setContentType(file.getContentType());
         attachment.setFileSize(file.getSize());
+        attachment.setClaim(claim);
+        attachment.setSha256(sha256(file));
         AttachmentResponse created = AttachmentResponse.from(attachmentRepository.save(attachment));
-        statusService.recordClaim(milestoneId, claim);
+        statusService.refreshMilestone(milestoneId);
         auditContext.recordChange("Attachment", created.id(), null, AuditView.of(created));
         return created;
     }
@@ -122,6 +121,7 @@ public class AttachmentService {
         if (attachmentRepository.restoreById(attachmentId, milestoneId) == 0) {
             throw new ResourceNotFoundException("Attachment", attachmentId);
         }
+        reviewService.recompute(getOrThrow(milestoneId, attachmentId));
         statusService.refreshMilestone(milestoneId);
         auditContext.recordChange("Attachment", attachmentId, null, AuditView.of(AttachmentResponse.from(getOrThrow(milestoneId, attachmentId))));
     }
@@ -134,6 +134,15 @@ public class AttachmentService {
         return attachment;
     }
 
+    /** Lets the review queue spot one file reused as proof for several milestones. */
+    private static String sha256(MultipartFile file) throws IOException {
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(file.getBytes()));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private String extensionOf(String originalFilename) {
         if (originalFilename == null || !originalFilename.contains(".")) {
             throw new IllegalArgumentException("File must have an extension");
@@ -141,8 +150,9 @@ public class AttachmentService {
         return originalFilename.substring(originalFilename.lastIndexOf('.') + 1).toLowerCase();
     }
 
-    public AttachmentService(final AttachmentRepository attachmentRepository, final MilestoneRepository milestoneRepository, final UserRepository userRepository, final FileStorageService fileStorageService, final AuditContext auditContext, final JdbcTemplate jdbcTemplate, final StatusService statusService) {
+    public AttachmentService(final AttachmentRepository attachmentRepository, final MilestoneRepository milestoneRepository, final UserRepository userRepository, final FileStorageService fileStorageService, final AuditContext auditContext, final JdbcTemplate jdbcTemplate, final StatusService statusService, final ReviewService reviewService) {
         this.statusService = statusService;
+        this.reviewService = reviewService;
         this.attachmentRepository = attachmentRepository;
         this.milestoneRepository = milestoneRepository;
         this.userRepository = userRepository;

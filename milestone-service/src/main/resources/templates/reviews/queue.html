@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security"
+      th:replace="~{layout :: layout(pageTitle='Review Queue', content=~{::main})}">
+<body>
+<main>
+    <style>.agency-sub { display: block; font-size: 0.75rem; color: var(--text-muted); font-weight: 400; }</style>
+    <div class="page-header">
+        <h2>
+            <svg class="page-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>
+            Review Queue
+        </h2>
+    </div>
+
+    <p class="text-sm text-muted">
+        Proofs nobody has settled yet that you're allowed to review. Flagged ones come first; the rest are oldest first.
+        A proof needs <strong id="min-votes">&hellip;</strong> vote(s) and more ups than downs to be verified. You can't review your own agency's projects or your own uploads.
+    </p>
+
+    <form sec:authorize="hasRole('ADMIN')" class="filter-bar flex gap-2 items-center" onsubmit="saveMinVotes(event)">
+        <label for="min-votes-input" class="text-sm">Votes needed</label>
+        <input type="number" id="min-votes-input" class="form-control" style="width:6rem;" min="1" max="20" required/>
+        <button type="submit" class="btn btn-secondary btn-sm">Save</button>
+        <span class="text-xs text-muted">Changing this re-checks every proof and status.</span>
+    </form>
+
+    <div class="card card-table">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Proof</th>
+                    <th>Project / milestone</th>
+                    <th>Claims</th>
+                    <th>Uploaded</th>
+                    <th>Flags</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody id="queue-body">
+                <tr><td colspan="6"><div class="empty-state">Loading&hellip;</div></td></tr>
+            </tbody>
+        </table>
+    </div>
+
+    <script>
+        const token = localStorage.getItem('trackph-token') || '';
+        const headers = token ? {'Authorization': 'Bearer ' + token} : {};
+        const jsonHeaders = Object.assign({'Content-Type': 'application/json'}, headers);
+
+        function loadSettings() {
+            fetch('/api/v1/reviews/settings').then(r => r.json()).then(d => {
+                const n = d.data?.minVotes ?? 1;
+                document.getElementById('min-votes').textContent = n;
+                const input = document.getElementById('min-votes-input');
+                if (input) input.value = n;
+            });
+        }
+
+        function loadQueue() {
+            fetch('/api/v1/reviews/queue', { headers })
+                .then(r => r.json())
+                .then(d => {
+                    const rows = d.data ?? [];
+                    const tbody = document.getElementById('queue-body');
+                    if (!rows.length) {
+                        tbody.innerHTML = '<tr><td colspan="6"><div class="empty-state"><p>Nothing waiting for you. Every proof you can review has your vote or a verdict.</p></div></td></tr>';
+                        return;
+                    }
+                    tbody.innerHTML = rows.map(i => `
+                        <tr>
+                            <td><a href="${i.downloadUrl}" target="_blank">${esc(i.originalFilename)}</a></td>
+                            <td>${esc(i.projectName)}<span class="agency-sub">${esc(i.milestoneTitle)} · due ${i.dueDate}</span></td>
+                            <td>${i.claim === 'COMPLETED' ? 'Completed' : 'Work in progress'}</td>
+                            <td class="text-sm">${new Date(i.uploadedAt).toLocaleDateString()}<span class="agency-sub">${esc(i.uploadedByUsername)}</span></td>
+                            <td>${i.flags.map(f => `<span class="badge badge-warning" style="white-space:normal;">${esc(f)}</span>`).join(' ') || '<span class="text-muted">—</span>'}</td>
+                            <td><a class="btn btn-secondary btn-sm" href="/projects/${i.projectId}#proof-${i.attachmentId}">Review</a></td>
+                        </tr>
+                    `).join('');
+                });
+        }
+
+        function saveMinVotes(e) {
+            e.preventDefault();
+            const minVotes = parseInt(document.getElementById('min-votes-input').value, 10);
+            fetch('/api/v1/admin/review-settings', { method: 'PUT', headers: jsonHeaders, body: JSON.stringify({ minVotes }) })
+                .then(r => r.json().then(b => ({ ok: r.ok, b })))
+                .then(({ ok, b }) => {
+                    if (!ok) throw new Error(b.message || 'Failed to save');
+                    loadSettings();
+                    loadQueue();
+                })
+                .catch(err => alert(err.message));
+        }
+
+        loadSettings();
+        loadQueue();
+    </script>
+</main>
+</body>
+</html>

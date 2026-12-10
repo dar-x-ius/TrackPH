@@ -35,6 +35,9 @@ public class PageController {
     @GetMapping("/alerts")
     public String alerts() { return "alerts/list"; }
 
+    @GetMapping("/reviews")
+    public String reviews() { return "reviews/queue"; }
+
     @GetMapping("/audit-logs")
     public String auditLogs() { return "admin/audit-logs"; }
 

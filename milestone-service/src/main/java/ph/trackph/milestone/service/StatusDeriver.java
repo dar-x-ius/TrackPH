@@ -1,5 +1,6 @@
 package ph.trackph.milestone.service;
 
+import ph.trackph.milestone.model.Attachment;
 import ph.trackph.milestone.model.Milestone;
 import ph.trackph.milestone.model.Project;
 
@@ -31,6 +32,15 @@ public final class StatusDeriver {
                     ? Milestone.Status.COMPLETED_LATE : Milestone.Status.COMPLETED;
         }
         return pastDue ? Milestone.Status.OVERDUE : Milestone.Status.IN_PROGRESS;
+    }
+
+    /**
+     * The one rule that turns votes into a review outcome. With {@code minVotes} at 1 a single reviewer decides;
+     * at 3 or more it takes a consensus. A tie leaves the proof unreviewed so one more vote can settle it.
+     */
+    public static Attachment.ReviewState reviewState(long upVotes, long downVotes, int minVotes) {
+        if (upVotes + downVotes < minVotes || upVotes == downVotes) return Attachment.ReviewState.UNREVIEWED;
+        return upVotes > downVotes ? Attachment.ReviewState.VERIFIED : Attachment.ReviewState.REJECTED;
     }
 
     public static boolean milestoneNeedsReview(Milestone.Status status, int unreviewedProofs) {

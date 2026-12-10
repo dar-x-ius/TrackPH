@@ -21,7 +21,7 @@
         <p id="proj-desc" class="text-muted mt-2"></p>
         <p id="proj-cancel-reason" class="text-muted mt-0"></p>
         <p id="proj-dates" class="text-sm text-muted mt-0"></p>
-        <p class="text-sm text-muted">* counted automatically, awaiting human check</p>
+        <p class="text-sm text-muted">* counted automatically, awaiting human check. Reviewers vote on each proof below; a rejected proof stops counting.</p>
     </div>
 
     <form sec:authorize="hasAnyRole('AGENCY','ADMIN')" id="edit-project-form" class="card" style="display:none; max-width:600px; margin-bottom:1.5rem;" onsubmit="saveProject(event)">
@@ -182,8 +182,8 @@
 
         function formatVal(v) {
             if (v === null || v === undefined || v === '') return '—';
-            if (typeof v === 'object') return JSON.stringify(v);
-            return String(v);
+            // Values are whatever people typed (vote reasons, descriptions), and this ends up in innerHTML.
+            return esc(typeof v === 'object' ? JSON.stringify(v) : String(v));
         }
 
         function toggleEditProject() {
@@ -407,24 +407,71 @@
                         el.innerHTML = '<p class="text-sm text-muted mt-0 mb-0">No proof attachments yet.</p>';
                         return;
                     }
-                    el.innerHTML = '<div class="flex flex-wrap gap-3">' + files.map(f => {
+                    el.innerHTML = files.map(f => {
                         const isImage = /\.(jpe?g|png|webp)$/i.test(f.originalFilename);
+                        const name = esc(f.originalFilename);
                         const thumb = isImage
                             ? `<img src="${f.downloadUrl}" loading="lazy" onclick="previewAttachment(event, '${f.downloadUrl}')" style="width:72px; height:72px; object-fit:cover; border-radius:6px; cursor:zoom-in; border:1px solid var(--border);"/>`
-                            : `<div style="width:72px; height:72px; display:flex; align-items:center; justify-content:center; font-size:0.7rem; color:var(--text-muted); border:1px solid var(--border); border-radius:6px;">${f.originalFilename.split('.').pop().toUpperCase()}</div>`;
+                            : `<div style="width:72px; height:72px; display:flex; align-items:center; justify-content:center; font-size:0.7rem; color:var(--text-muted); border:1px solid var(--border); border-radius:6px;">${esc(f.originalFilename.split('.').pop().toUpperCase())}</div>`;
                         const link = isImage
-                            ? `<a href="${f.downloadUrl}" onclick="previewAttachment(event, '${f.downloadUrl}')">${f.originalFilename}</a>`
-                            : `<a href="${f.downloadUrl}" target="_blank">${f.originalFilename}</a>`;
+                            ? `<a href="${f.downloadUrl}" onclick="previewAttachment(event, '${f.downloadUrl}')">${name}</a>`
+                            : `<a href="${f.downloadUrl}" target="_blank">${name}</a>`;
+                        const ups = f.votes.filter(v => v.upvote).length, downs = f.votes.length - ups;
                         return `
-                        <div class="text-xs" style="width:72px;">
+                        <div id="proof-${f.id}" class="flex gap-3 mb-3" style="align-items:flex-start;">
                             ${thumb}
-                            <div class="mt-1" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${f.originalFilename}">${link}</div>
-                            <div class="text-muted">${(f.fileSize / 1024).toFixed(1)} KB</div>
-                            ${(role === 'AGENCY' || role === 'ADMIN') ? `<button type="button" class="btn btn-secondary btn-sm" style="padding:0.1rem 0.4rem; margin-top:0.15rem;" onclick="deleteAttachment(${milestoneId}, ${f.id})">Delete</button>` : ''}
+                            <div class="text-sm" style="min-width:0; flex:1;">
+                                <div style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${name}">${link}</div>
+                                <div class="text-xs text-muted">${(f.fileSize / 1024).toFixed(1)} KB · by ${esc(f.uploadedByUsername)} · ${new Date(f.createdAt).toLocaleDateString()}${f.claim ? ` · claims ${CLAIM_LABEL[f.claim]}` : ''}</div>
+                                <div class="mt-1 flex gap-2 items-center flex-wrap">
+                                    <span class="badge ${REVIEW_BADGE[f.reviewState][0]}">${REVIEW_BADGE[f.reviewState][1]}</span>
+                                    <span class="text-xs text-muted">${ups} up · ${downs} down · ${minVotes} vote${minVotes === 1 ? '' : 's'} needed</span>
+                                    ${voteControls(milestoneId, f)}
+                                    ${(role === 'AGENCY' || role === 'ADMIN') ? `<button type="button" class="btn btn-secondary btn-sm" style="padding:0.1rem 0.4rem;" onclick="deleteAttachment(${milestoneId}, ${f.id})">Delete</button>` : ''}
+                                </div>
+                                ${f.votes.length ? `<ul class="text-xs mt-1 mb-0" style="padding-left:1rem;">${f.votes.map(v =>
+                                    `<li>${v.upvote ? '&#10003;' : '&#10007;'} <strong>${esc(v.voterUsername)}</strong>${v.reason ? ': ' + esc(v.reason) : ''} <span class="text-muted">(${new Date(v.votedAt).toLocaleDateString()})</span></li>`).join('')}</ul>` : ''}
+                            </div>
                         </div>
                         `;
-                    }).join('') + '</div>';
+                    }).join('');
+                    // The review queue links to #proof-<id>, which doesn't exist until this async render finishes.
+                    const target = location.hash && el.querySelector(location.hash);
+                    if (target) target.scrollIntoView({ block: 'center' });
                 });
+        }
+
+        const CLAIM_LABEL = { IN_PROGRESS: 'work in progress', COMPLETED: 'completed' };
+        const REVIEW_BADGE = {
+            UNREVIEWED: ['badge-secondary', 'Awaiting review'],
+            VERIFIED: ['badge-success', 'Verified'],
+            REJECTED: ['badge-danger', 'Rejected']
+        };
+        let minVotes = 1;
+        const minVotesReady = fetch('/api/v1/reviews/settings').then(r => r.json()).then(d => { minVotes = d.data?.minVotes ?? 1; });
+
+        /** Says why when an account can't vote, instead of hiding the buttons: an admin looking at their own upload should know why. */
+        function voteControls(milestoneId, f) {
+            if (!token || role === 'PUBLIC') return '';
+            if (f.voteBlockedReason) return `<span class="text-xs text-muted">${esc(f.voteBlockedReason)}</span>`;
+            const pressed = (up) => f.yourVote === up ? 'btn-primary' : 'btn-secondary';
+            return `
+                <button type="button" class="btn ${pressed(true)} btn-sm" style="padding:0.1rem 0.4rem;" onclick="voteOnProof(${milestoneId}, ${f.id}, true)" title="The proof backs the claim">Looks right</button>
+                <button type="button" class="btn ${pressed(false)} btn-sm" style="padding:0.1rem 0.4rem;" onclick="voteOnProof(${milestoneId}, ${f.id}, false)" title="The proof doesn't back the claim">Reject</button>`;
+        }
+
+        function voteOnProof(milestoneId, attachmentId, upvote) {
+            const reason = prompt(upvote ? 'Optional note (shown publicly with your vote):' : 'Why are you rejecting this proof? (shown publicly)');
+            if (reason === null) return;
+            fetch(`/api/v1/milestones/${milestoneId}/attachments/${attachmentId}/vote`, { method: 'PUT', headers: jsonHeaders, body: JSON.stringify({ upvote, reason }) })
+                .then(r => r.json().then(b => ({ ok: r.ok, b })))
+                .then(({ ok, b }) => {
+                    if (!ok) throw new Error(b.message || 'Failed to record vote');
+                    // A vote can flip the milestone and project status, so reload both, not just this proof.
+                    loadProject();
+                    loadMilestones();
+                })
+                .catch(err => alert(err.message));
         }
 
         function previewAttachment(e, url) {
@@ -549,7 +596,7 @@
         }
 
         loadProject();
-        loadMilestones();
+        minVotesReady.finally(loadMilestones);
     </script>
 </main>
 </body>

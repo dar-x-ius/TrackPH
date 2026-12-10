@@ -4,6 +4,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ph.trackph.milestone.exception.ResourceNotFoundException;
 import ph.trackph.milestone.model.Alert;
+import ph.trackph.milestone.model.Attachment;
 import ph.trackph.milestone.model.Milestone;
 import ph.trackph.milestone.model.Project;
 import ph.trackph.milestone.repository.AttachmentRepository;
@@ -36,16 +37,6 @@ public class StatusService {
         refreshProject(milestone.getProject().getId());
     }
 
-    /** Called when a proof is uploaded: the agency says what state the milestone is in, and the proof backs it. */
-    @Transactional
-    public void recordClaim(Long milestoneId, Milestone.Claim claim) {
-        Milestone milestone = milestoneRepository.findById(milestoneId)
-                .orElseThrow(() -> new ResourceNotFoundException("Milestone", milestoneId));
-        milestone.setClaim(claim);
-        milestoneRepository.save(milestone);
-        refreshMilestone(milestoneId);
-    }
-
     @Transactional
     public void refreshProject(Long projectId) {
         Project project = projectRepository.findById(projectId)
@@ -69,14 +60,19 @@ public class StatusService {
     }
 
     private void refresh(Milestone milestone, boolean alert) {
-        boolean hasProof = attachmentRepository.countByMilestoneId(milestone.getId()) > 0;
-        // A claim only lives as long as a proof backs it. Deleting the last proof withdraws it.
-        Milestone.Claim claim = hasProof ? milestone.getClaim() : null;
+        // Rejected proofs don't count, and deleted ones are filtered out by @SQLRestriction. The newest counting
+        // proof's claim wins, so rejecting a bogus COMPLETED proof falls back to the claim of the one before it.
+        List<Attachment> counting = attachmentRepository.findByMilestoneIdOrderByCreatedAtDescIdDesc(milestone.getId())
+                .stream().filter(Attachment::counts).toList();
+        boolean hasProof = !counting.isEmpty();
+        Attachment claimProof = counting.stream().filter(a -> a.getClaim() != null).findFirst().orElse(null);
+        Milestone.Claim claim = claimProof == null ? null : claimProof.getClaim();
         LocalDate completedDate = milestone.getCompletedDate();
         if (claim != Milestone.Claim.COMPLETED) {
             completedDate = null;
         } else if (completedDate == null) {
-            completedDate = LocalDate.now();
+            // The upload date, not today: a restored proof or a reversed rejection shouldn't turn a milestone COMPLETED_LATE.
+            completedDate = claimProof.getCreatedAt() != null ? claimProof.getCreatedAt().toLocalDate() : LocalDate.now();
         }
         Milestone.Status derived = StatusDeriver.deriveMilestone(milestone.getDueDate(), LocalDate.now(), hasProof, claim, completedDate);
 

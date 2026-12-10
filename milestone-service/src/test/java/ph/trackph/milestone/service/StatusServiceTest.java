@@ -80,8 +80,12 @@ class StatusServiceTest {
         return attachmentRepository.save(a);
     }
 
+    /** Stamps the claim on the milestone's newest proof, the way an upload does, then lets StatusService work it out. */
     private void claim(Milestone m, Milestone.Claim claim) {
-        statusService.recordClaim(m.getId(), claim);
+        Attachment newest = attachmentRepository.findByMilestoneIdOrderByCreatedAtDescIdDesc(m.getId()).get(0);
+        newest.setClaim(claim);
+        attachmentRepository.save(newest);
+        statusService.refreshMilestone(m.getId());
     }
 
     private Milestone reload(Milestone m) {

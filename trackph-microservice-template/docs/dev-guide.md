@@ -75,7 +75,7 @@ Not using Eclipse? `mvn spring-boot:run` in the service folder works too.
 - Stateless JWT. No sessions.
 - Token is passed as `Authorization: Bearer <token>`.
 - JWT payload contains `userId` (Long) and `role` (String).
-- **Roles**: `ADMIN`, `AGENCY`, `PUBLIC`
+- **Roles**: `ADMIN`, `AGENCY`, `REVIEWER`, `PUBLIC`. `REVIEWER` only exists to vote on proofs (see "Derived Status"), and an ADMIN grants it.
 - Role-based access rules live **only** in `SecurityConfig.java`. Do not add `@PreAuthorize` annotations elsewhere — keep access control in one place.
 - Public endpoints (no token required) are listed in the `permitAll` section of `SecurityConfig`.
 
@@ -116,8 +116,19 @@ Nobody types a milestone or project status. An agency says what state a mileston
 - CANCELLED is the one manual status. `POST /api/v1/projects/{id}/cancel` needs a written reason, and `StatusService` never moves a project out of it.
 - The leading asterisk (`*COMPLETED`) means the status rests on a proof nobody has reviewed yet. `MilestoneResponse` and `ProjectResponse` work it out on every read; it is never stored. It goes in front of the label so a narrow column that cuts the text off still shows it. `statusLabel()` in `static/js/status-label.js` is the one place the pages build the label.
 - Every event that can change a status calls `StatusService`: attaching (with its claim), deleting or restoring a proof, creating or editing a milestone, restoring a project, the midnight job, and a startup pass (`StatusBackfillRunner`) that catches old data up and heals drift without raising alerts.
-- Every claim shows the asterisk until a person reviews the proof, so the asterisk stays on all of them until phase 3. Categories, required-proof lists and reviewer votes are phases 2 and 3 and aren't built yet.
-- The seed migration `V13` adds a placeholder proof to the demo agency's COMPLETED milestones so the demo still shows every status. Those rows point at `seed-proof-*` files that don't exist on disk; `FileStorageService.read` serves one bundled PDF for them. `V14` widens both status columns for COMPLETED_LATE, adds `milestones.claim` and `projects.original_end_date`, and turns each existing proof into a COMPLETED claim.
+- The claim lives on each proof (`milestone_attachments.claim`), and the milestone takes the claim of its newest proof that isn't rejected. So if an agency uploads a real IN_PROGRESS photo and then a fake COMPLETED one, rejecting the fake drops the milestone back to IN_PROGRESS instead of leaving it finished. `milestones.claim` is still stored, but only as `StatusService`'s copy of that answer.
+
+### Proof review (phase 3)
+
+- Review is a vote. ADMIN, REVIEWER and AGENCY accounts can vote up or down on a proof, once each, and can change their vote later. A downvote needs a reason. `PUT /api/v1/milestones/{m}/attachments/{a}/vote` records it; `ReviewService` is the only code that writes votes and review states.
+- Nobody votes on their own agency's projects or on a proof they uploaded. "Own agency" means the project's owner account, or any account with the same agency name, since two accounts can share one and the owner check alone would let an agency approve itself from a second login.
+- `StatusDeriver.reviewState` turns votes into UNREVIEWED, VERIFIED or REJECTED. Below the votes-needed threshold, or on a tie, a proof stays UNREVIEWED. The result is stored in `milestone_attachments.review_state` so the status rules can skip rejected proofs cheaply.
+- The threshold is `review.min_votes` in the `app_settings` table. It starts at 1 (one reviewer decides) and an ADMIN changes it on the Review page (`PUT /api/v1/admin/review-settings`). Changing it recomputes every proof and every status without raising alerts. Anyone can read it at `GET /api/v1/reviews/settings`.
+- A rejected proof stays on the page with its votes, but it no longer backs a status. The asterisk now means "at least one proof behind this status is still unreviewed", so it goes away once every live proof is verified or rejected.
+- Votes are public. `GET /api/v1/milestones/{m}/attachments` returns each proof's votes (voter, up or down, reason). For a signed-in reader it also returns `yourVote` and `voteBlockedReason`, and the page shows that reason instead of hiding the buttons.
+- `/reviews` lists the unreviewed proofs the signed-in account may still vote on. Flagged ones come first, the rest oldest first. Two flags exist so far: the same file (by SHA-256, stored at upload) is attached to another milestone, and the upload came the day before the due date or later. Rows from before `V15` have no hash, on purpose: every seed proof is the same bundled PDF, so hashing them would flag them all.
+- Still not built: proof categories and required-proof lists (phase 2), the category mismatch flag that depends on them, and the photo GPS flag.
+- The seed migration `V13` adds a placeholder proof to the demo agency's COMPLETED milestones so the demo still shows every status. Those rows point at `seed-proof-*` files that don't exist on disk; `FileStorageService.read` serves one bundled PDF for them. `V14` widens both status columns for COMPLETED_LATE, adds `milestones.claim` and `projects.original_end_date`, and turns each existing proof into a COMPLETED claim. `V15` adds votes, review state, the per-proof claim (copied from each milestone), the file hash, the REVIEWER role and `app_settings`. `V16` seeds `reviewer_demo` and a few demo votes.
 
 ---
 

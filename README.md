@@ -56,17 +56,19 @@ Opens at `http://localhost:8081`; Swagger UI (API docs) at `http://localhost:808
 | Role | Can do |
 |---|---|
 | `PUBLIC` | View projects and milestones (budget hidden), browse the public audit trail |
-| `AGENCY` | All of the above, plus create/edit/report on projects and milestones it owns |
-| `ADMIN` | All of the above, across every agency, plus manage accounts and restore archived records |
+| `REVIEWER` | Everything `PUBLIC` can do, plus vote on proofs. An ADMIN grants it to a citizen account; nobody can sign up as one |
+| `AGENCY` | All of the above, plus create/edit/report on projects and milestones it owns. It can vote on other agencies' proofs, never its own |
+| `ADMIN` | All of the above, across every agency, plus manage accounts, restore archived records and set how many votes a proof needs |
 
 ## Seed Data
 
-Point a service at a running MySQL 8 server and start it; the database, schema, and seed data all appear automatically, with no manual step. `milestone-service` seeds 7 demo projects (covering every status) and 3 demo logins, password `Demo@12345` for all three:
+Point a service at a running MySQL 8 server and start it; the database, schema, and seed data all appear automatically, with no manual step. `milestone-service` seeds 7 demo projects (covering every status) and 4 demo logins, password `Demo@12345` for all of them:
 
 | Username | Role | Represents |
 |---|---|---|
 | `admin_demo` | ADMIN | Platform admin |
 | `doh_agency` | AGENCY | Department of Health |
+| `reviewer_demo` | REVIEWER | Independent proof reviewer |
 | `citizen_demo` | PUBLIC | Citizen/public viewer |
 
 This only runs outside the `dev` profile (`dev` uses an in-memory H2 database instead, with no seed data). See dev-guide.md's "Database Migrations → Seed Data" section for how to force a full reseed.

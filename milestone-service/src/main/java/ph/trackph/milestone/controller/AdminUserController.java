@@ -21,7 +21,7 @@ import java.util.List;
 @RequestMapping("/api/v1/admin/users")
 @Tag(name = "Admin Users", description = "Admin-provisioned staff and agency accounts")
 public class AdminUserController {
-    private static final List<User.Role> DEFAULT_ROLES = List.of(User.Role.ADMIN, User.Role.AGENCY);
+    private static final List<User.Role> DEFAULT_ROLES = List.of(User.Role.ADMIN, User.Role.AGENCY, User.Role.REVIEWER);
     private final AuthService authService;
 
     @GetMapping
@@ -48,6 +48,12 @@ public class AdminUserController {
     @Operation(summary = "Activate or deactivate a non-admin account")
     public ResponseEntity<ApiResponse<UserResponse>> setActive(@PathVariable Long id, @RequestParam boolean active) {
         return ResponseEntity.ok(ApiResponse.success(authService.setActive(id, active)));
+    }
+
+    @PatchMapping("/{id}/reviewer")
+    @Operation(summary = "Grant (true) or take back (false) the REVIEWER role on a citizen account. Takes effect at the account's next sign-in.")
+    public ResponseEntity<ApiResponse<UserResponse>> setReviewer(@PathVariable Long id, @RequestParam boolean reviewer) {
+        return ResponseEntity.ok(ApiResponse.success(authService.setReviewer(id, reviewer)));
     }
 
     public AdminUserController(final AuthService authService) {

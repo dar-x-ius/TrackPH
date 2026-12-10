@@ -67,6 +67,21 @@ public class AuthService {
         return after;
     }
 
+    /** Only PUBLIC and REVIEWER swap here, so this can't promote anyone to staff or demote an agency by accident. */
+    @Transactional
+    public UserResponse setReviewer(Long userId, boolean reviewer) {
+        User user = getNonAdminUser(userId);
+        User.Role from = reviewer ? User.Role.PUBLIC : User.Role.REVIEWER;
+        if (user.getRole() != from)
+            throw new IllegalArgumentException(reviewer ? "Only a citizen (PUBLIC) account can be made a reviewer" : "This account isn't a reviewer");
+        UserResponse before = UserResponse.from(user);
+        user.setRole(reviewer ? User.Role.REVIEWER : User.Role.PUBLIC);
+        userRepository.save(user);
+        UserResponse after = UserResponse.from(user);
+        auditContext.recordChange("User", userId, before, after);
+        return after;
+    }
+
     private User getNonAdminUser(Long userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));

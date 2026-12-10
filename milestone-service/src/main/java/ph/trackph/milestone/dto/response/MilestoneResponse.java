@@ -1,5 +1,6 @@
 package ph.trackph.milestone.dto.response;
 
+import ph.trackph.milestone.model.Attachment;
 import ph.trackph.milestone.model.Milestone;
 import ph.trackph.milestone.service.StatusDeriver;
 import java.time.LocalDate;
@@ -12,9 +13,10 @@ public record MilestoneResponse(Long id, Long projectId, String title, String de
         return new MilestoneResponse(m.getId(), m.getProject().getId(), m.getTitle(), m.getDescription(), m.getDueDate(), m.getCompletedDate(), m.getStatus().name(), m.getSequenceOrder(), m.getDelayDays(), m.getCreatedAt(), needsReview(m));
     }
 
-    /** Phase 1 has no review step yet, so every counting proof is unreviewed. */
+    /** Rejected proofs no longer back the status, so only the unreviewed ones keep the asterisk on. */
     public static boolean needsReview(Milestone m) {
         // ponytail: lazy attachment loading is N+1 across a project list; fine at this scale, batch-fetch if the list slows
-        return StatusDeriver.milestoneNeedsReview(m.getStatus(), m.getAttachments().size());
+        int unreviewed = (int) m.getAttachments().stream().filter(a -> a.getReviewState() == Attachment.ReviewState.UNREVIEWED).count();
+        return StatusDeriver.milestoneNeedsReview(m.getStatus(), unreviewed);
     }
 }

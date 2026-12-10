@@ -13,6 +13,20 @@ public interface AttachmentRepository extends JpaRepository<Attachment, Long> {
     /** A query, so it flushes pending writes first and honours @SQLRestriction (soft-deleted proofs don't count). */
     long countByMilestoneId(Long milestoneId);
 
+    /** Newest first, with the id breaking ties: MySQL keeps whole seconds, so two quick uploads can share a timestamp. */
+    List<Attachment> findByMilestoneIdOrderByCreatedAtDescIdDesc(Long milestoneId);
+
+    /** Native so archived milestones and projects drop out too; their proofs aren't on any page to review. */
+    @Query(value = "SELECT a.* FROM milestone_attachments a JOIN milestones m ON m.id = a.milestone_id JOIN projects p ON p.id = m.project_id " +
+            "WHERE a.deleted_at IS NULL AND m.deleted_at IS NULL AND p.deleted_at IS NULL AND a.review_state = 'UNREVIEWED' " +
+            "ORDER BY a.created_at, a.id", nativeQuery = true)
+    List<Attachment> findReviewable();
+
+    /** Proofs whose file is also attached to a different milestone, deleted copies included, since reusing one is the point. */
+    @Query(value = "SELECT a.id FROM milestone_attachments a WHERE a.sha256 IS NOT NULL AND EXISTS " +
+            "(SELECT 1 FROM milestone_attachments b WHERE b.sha256 = a.sha256 AND b.milestone_id <> a.milestone_id)", nativeQuery = true)
+    List<Long> findIdsWithDuplicateFile();
+
     @Modifying
     @Query(value = "UPDATE milestone_attachments SET deleted_at = NULL WHERE milestone_id IN (SELECT id FROM milestones WHERE project_id = :projectId) AND deleted_at IS NOT NULL", nativeQuery = true)
     void restoreArchivedByProjectId(@Param("projectId") Long projectId);

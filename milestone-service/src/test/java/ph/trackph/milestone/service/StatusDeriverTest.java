@@ -157,4 +157,16 @@ class StatusDeriverTest {
         assertFalse(projectNeedsReview(Project.Status.CANCELLED, true));
         assertFalse(projectNeedsReview(Project.Status.COMPLETED, false));
     }
+
+    @Test void reviewStateFromVotes() {
+        assertEquals(ph.trackph.milestone.model.Attachment.ReviewState.UNREVIEWED, StatusDeriver.reviewState(0, 0, 1));
+        assertEquals(ph.trackph.milestone.model.Attachment.ReviewState.VERIFIED, StatusDeriver.reviewState(1, 0, 1));
+        assertEquals(ph.trackph.milestone.model.Attachment.ReviewState.REJECTED, StatusDeriver.reviewState(0, 1, 1));
+        // Below the threshold nothing is decided, however one-sided.
+        assertEquals(ph.trackph.milestone.model.Attachment.ReviewState.UNREVIEWED, StatusDeriver.reviewState(2, 0, 3));
+        assertEquals(ph.trackph.milestone.model.Attachment.ReviewState.VERIFIED, StatusDeriver.reviewState(2, 1, 3));
+        assertEquals(ph.trackph.milestone.model.Attachment.ReviewState.REJECTED, StatusDeriver.reviewState(1, 2, 3));
+        // A tie waits for another vote.
+        assertEquals(ph.trackph.milestone.model.Attachment.ReviewState.UNREVIEWED, StatusDeriver.reviewState(2, 2, 3));
+    }
 }

@@ -45,6 +45,9 @@
             [/\/alerts\/read-all$/, 'Marked all alerts read'],
             [/\/dashboard\/settings$/, 'Updated dashboard settings'],
             [/\/milestones\/\d+\/report$/, 'Submitted a milestone report'],
+            [/\/attachments\/\d+\/vote$/, 'Voted on a proof'],
+            [/\/review-settings$/, 'Changed the votes needed to review a proof'],
+            [/\/users\/\d+\/reviewer$/, 'Changed a reviewer role'],
             [/\/attachments\/\d+\/restore$/, 'Restored an attachment'],
             [/\/attachments\/\d+$/, 'Removed an attachment'],
             [/\/attachments$/, 'Uploaded an attachment'],
@@ -92,8 +95,8 @@
 
         function formatVal(v) {
             if (v === null || v === undefined || v === '') return '—';
-            if (typeof v === 'object') return JSON.stringify(v);
-            return String(v);
+            // Values are whatever people typed (vote reasons, descriptions), and this ends up in innerHTML.
+            return esc(typeof v === 'object' ? JSON.stringify(v) : String(v));
         }
 
         /** "Created"/"Changed"/"Removed" — also doubles as the sort key for the What Changed column. */

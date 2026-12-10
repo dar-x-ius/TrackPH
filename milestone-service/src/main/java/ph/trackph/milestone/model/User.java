@@ -35,7 +35,7 @@ public class User {
 
 
     public enum Role {
-        ADMIN, AGENCY, PUBLIC
+        ADMIN, AGENCY, REVIEWER, PUBLIC
     }
 
     public Long getId() {

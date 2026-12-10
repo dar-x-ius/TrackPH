@@ -31,6 +31,48 @@ public class Attachment {
     private LocalDateTime createdAt;
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
+    /** What the uploader said this proof shows. The milestone takes the claim of its newest proof that isn't rejected. */
+    @Enumerated(EnumType.STRING)
+    private Milestone.Claim claim;
+    /** Worked out from the votes by StatusDeriver.reviewState and written only by ReviewService. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "review_state", nullable = false)
+    private ReviewState reviewState = ReviewState.UNREVIEWED;
+    @Column(length = 64)
+    private String sha256;
+
+    public enum ReviewState {
+        UNREVIEWED, VERIFIED, REJECTED
+    }
+
+    /** A rejected proof stays on the page, with its votes, but no longer backs a status. */
+    public boolean counts() {
+        return reviewState != ReviewState.REJECTED;
+    }
+
+    public Milestone.Claim getClaim() {
+        return this.claim;
+    }
+
+    public void setClaim(final Milestone.Claim claim) {
+        this.claim = claim;
+    }
+
+    public ReviewState getReviewState() {
+        return this.reviewState;
+    }
+
+    public void setReviewState(final ReviewState reviewState) {
+        this.reviewState = reviewState;
+    }
+
+    public String getSha256() {
+        return this.sha256;
+    }
+
+    public void setSha256(final String sha256) {
+        this.sha256 = sha256;
+    }
 
     public Long getId() {
         return this.id;

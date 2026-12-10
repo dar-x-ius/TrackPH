@@ -107,6 +107,14 @@ class StatusWiringTest {
         return attachmentRepository.save(a);
     }
 
+    /** Stamps the claim on the milestone's newest proof, the way an upload does, then lets StatusService work it out. */
+    private void claim(Milestone m, Milestone.Claim claim) {
+        Attachment newest = attachmentRepository.findByMilestoneIdOrderByCreatedAtDescIdDesc(m.getId()).get(0);
+        newest.setClaim(claim);
+        attachmentRepository.save(newest);
+        statusService.refreshMilestone(m.getId());
+    }
+
     @Test
     void startupBackfillAlertsForAMissedMidnightOnlyOnce() {
         User agency = agency();
@@ -219,12 +227,12 @@ class StatusWiringTest {
     }
 
     @Test
-    void restoringTheOnlyProofDoesNotBringTheClaimBack() {
+    void restoringAProofBringsItsClaimBack() {
         User agency = agency();
         Project p = project(agency);
         Milestone m = milestone(p, 30, 1);
         Attachment proof = attach(m, agency);
-        statusService.recordClaim(m.getId(), Milestone.Claim.COMPLETED);
+        claim(m, Milestone.Claim.COMPLETED);
         attachmentService.delete(m.getId(), proof.getId(), agency.getId(), false);
 
         attachmentService.restore(m.getId(), proof.getId());
@@ -232,8 +240,9 @@ class StatusWiringTest {
         entityManager.flush();
         entityManager.clear();
         Milestone after = milestoneRepository.findById(m.getId()).orElseThrow();
-        assertEquals(Milestone.Status.PENDING, after.getStatus());
-        assertNull(after.getClaim());
+        // The claim now lives on the proof, so a restored proof speaks for itself again.
+        assertEquals(Milestone.Status.COMPLETED, after.getStatus());
+        assertEquals(Milestone.Claim.COMPLETED, after.getClaim());
     }
 
     @Test
@@ -279,7 +288,7 @@ class StatusWiringTest {
         Milestone m = milestone(p, -20, 1);
         milestone(p, 5, 2);
         attach(m, agency);
-        statusService.recordClaim(m.getId(), Milestone.Claim.COMPLETED);
+        claim(m, Milestone.Claim.COMPLETED);
         // The project was last refreshed while its end date was still ahead, so it was stored as IN_PROGRESS.
         p.setEndDate(LocalDate.now().minusDays(1));
         p.setStatus(Project.Status.IN_PROGRESS);
@@ -331,7 +340,7 @@ class StatusWiringTest {
         Project p = project(agency);
         Milestone m = milestone(p, 30, 1);
         Attachment proof = attach(m, agency);
-        statusService.recordClaim(m.getId(), Milestone.Claim.COMPLETED);
+        claim(m, Milestone.Claim.COMPLETED);
 
         attachmentService.delete(m.getId(), proof.getId(), agency.getId(), false);
 
@@ -346,7 +355,7 @@ class StatusWiringTest {
         Project p = project(agency);
         Milestone m = milestone(p, 30, 1);
         attach(m, agency);
-        statusService.recordClaim(m.getId(), Milestone.Claim.COMPLETED);
+        claim(m, Milestone.Claim.COMPLETED);
         entityManager.flush();
         entityManager.clear();
 

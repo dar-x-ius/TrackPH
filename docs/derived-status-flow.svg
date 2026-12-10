@@ -144,6 +144,6 @@
   <!-- footer -->
   <line x1="30" y1="710" x2="1590" y2="710" stroke="#e2e8f0" stroke-width="1.5"/>
   <text class="s" x="30" y="738"><tspan font-weight="600">Next:</tspan> the owner applies for an end-date extension and an ADMIN approves it (phase 1c).</text>
-  <text class="s" x="30" y="760"><tspan font-weight="600">Later:</tspan> phase 2 adds proof categories and required proofs. Phase 3 adds public vote review, which clears the *.</text>
-  <text class="m" x="30" y="792">Source: milestone-service, service/StatusService.java and service/StatusDeriver.java. Updated 2026-11-06 (phase 1b).</text>
+  <text class="s" x="30" y="760"><tspan font-weight="600">Done:</tspan> phase 3 review. Votes verify or reject each proof; a rejected proof stops counting, and the * clears once none are unreviewed. Later: phase 2 categories.</text>
+  <text class="m" x="30" y="792">Source: milestone-service, service/StatusService.java and service/StatusDeriver.java. Updated 2026-12-10 (phase 3).</text>
 </svg>
