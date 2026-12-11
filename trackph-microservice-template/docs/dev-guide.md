@@ -254,6 +254,35 @@ Follow this order — skipping steps causes JPA startup failures:
 
 ---
 
+## Deploying to Railway
+
+Every service ships with a `Dockerfile`, and that's all Railway needs. It builds the jar with Maven on Java 21, then runs it on a slim Java 21 image set to Manila time. The time zone matters: the overdue check compares milestones against "today", and a container on UTC would be eight hours behind.
+
+To deploy a service (one-time setup, all in the Railway dashboard):
+
+1. **New Project → Deploy from GitHub repo**, and pick the TrackPH repo.
+2. In the service's **Settings → Root Directory**, enter the service folder, e.g. `/milestone-service`. The repo holds several services, so without this Railway looks at the repo root, finds no Dockerfile, and the build dies in a few seconds with "Railpack failed to prepare the build".
+3. **Add → Database → MySQL** in the same project.
+4. In the service's **Variables**, add:
+
+   | Variable | Value |
+   |---|---|
+   | `SPRING_DATASOURCE_URL` | `jdbc:mysql://${{MySQL.MYSQLHOST}}:${{MySQL.MYSQLPORT}}/${{MySQL.MYSQLDATABASE}}?useSSL=false&serverTimezone=Asia/Manila&allowPublicKeyRetrieval=true` |
+   | `DB_USERNAME` | `${{MySQL.MYSQLUSER}}` |
+   | `DB_PASSWORD` | `${{MySQL.MYSQLPASSWORD}}` |
+   | `JWT_SECRET` | a fresh random string, 32+ characters. Never reuse the default in `application.yml`, since it's public in this repo and anyone could forge a login with it |
+   | `PORT` | `8080` |
+
+   The `${{MySQL.…}}` parts are Railway references, filled in from the MySQL service at deploy time, so no database password is ever typed by hand. Railway's own `MYSQL_URL` won't work here because it starts with `mysql://`, not `jdbc:mysql://`.
+5. **Settings → Networking → Generate Domain**, target port `8080`.
+6. Click **Deploy**. The first build takes a few minutes. On first boot Flyway creates the schema and loads the seed data, so the demo logins from the README work straight away.
+
+After that, every push to `main` redeploys on its own.
+
+**Uploaded files don't survive a redeploy** unless you add a volume. Proofs are saved to `/app/uploads` inside the container, and Railway throws the container's disk away on each deploy. For anything past a demo, add a volume in **Settings → Volumes** mounted at `/app/uploads`. The seeded demo proofs are unaffected, since they're served from inside the jar.
+
+---
+
 ## Copying the Template for a New Microservice
 
 1. Copy `trackph-microservice-template/` to a new folder (e.g., `budget-service/`).

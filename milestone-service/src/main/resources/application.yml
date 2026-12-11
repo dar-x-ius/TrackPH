@@ -32,6 +32,9 @@ spring:
 server:
   # Cloud hosts like Railway pick the port and pass it in as PORT.
   port: ${PORT:8081}
+  # Railway ends HTTPS at its proxy; trust its X-Forwarded headers so links and
+  # Swagger's server URL come out as https, not http.
+  forward-headers-strategy: framework
 
 trackph:
   jwt:
