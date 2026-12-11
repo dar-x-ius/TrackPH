@@ -51,7 +51,7 @@ mvn spring-boot:run
 
 Opens at `http://localhost:8081`; Swagger UI (API docs) at `http://localhost:8081/swagger-ui.html`.
 
-There's also a live copy on Railway at https://trackph-production.up.railway.app, seeded with the same demo logins. See dev-guide.md's "Deploying to Railway" section for how it's set up.
+There's also a live copy on Railway at https://trackph-production.up.railway.app, seeded with the same demo logins. It runs on Railway's free trial, so it's only up until about 10 January 2027. See dev-guide.md's "Deploying to Railway" section for how it's set up.
 
 ## Roles
 
