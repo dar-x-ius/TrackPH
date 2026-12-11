@@ -1,0 +1,7 @@
+target/
+bin/
+uploads/
+research-paper/
+.classpath
+.project
+.settings/

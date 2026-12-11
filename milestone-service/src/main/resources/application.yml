@@ -30,7 +30,8 @@ spring:
       max-request-size: 12MB
 
 server:
-  port: 8081
+  # Cloud hosts like Railway pick the port and pass it in as PORT.
+  port: ${PORT:8081}
 
 trackph:
   jwt:
